@@ -1,0 +1,75 @@
+<div class="page-content">
+  <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+    <h1>Scanner QR Code</h1>
+    <p>Validez les billets des passagers</p>
+  </div>
+
+  <div class="scan-layout">
+    <!-- Scanner -->
+    <div class="scan-section premium-card stagger-2 animate-fade-in-up" style="opacity:0">
+      <div class="scan-view" *ngIf="scanning()">
+        <div id="qr-reader"></div>
+      </div>
+      <div *ngIf="!scanning()" class="scan-placeholder">
+        <span class="material-icons">qr_code_scanner</span>
+        <p>Appuyez pour démarrer le scanner</p>
+      </div>
+      <div style="margin-top:16px; display:flex; gap:12px; justify-content:center;">
+        <button class="btn btn-primary" *ngIf="!scanning()" (click)="startScan()">
+          <span class="material-icons">camera_alt</span>
+          Scanner
+        </button>
+        <button class="btn btn-danger" *ngIf="scanning()" (click)="stopScan()">
+          <span class="material-icons">stop</span>
+          Arrêter
+        </button>
+      </div>
+    </div>
+
+    <!-- Result + Manual -->
+    <div class="scan-right">
+      <div class="premium-card stagger-3 animate-fade-in-up" style="opacity:0">
+        <h3 style="margin-bottom:16px; font-size:16px;">Saisie manuelle</h3>
+        <div style="display:flex; gap:8px;">
+          <input class="form-input" [ngModel]="manualCode()" (ngModelChange)="manualCode.set($event)" placeholder="Code du billet" />
+          <button class="btn btn-primary" (click)="manualScan()">Vérifier</button>
+        </div>
+      </div>
+
+      <div class="scan-result stagger-4 animate-fade-in-up" style="opacity:0" *ngIf="result()">
+        <div class="premium-card-flat" [class.result-valid]="result()!.valid" [class.result-invalid]="!result()!.valid">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <span class="material-icons" style="font-size:32px;" [style.color]="result()!.valid ? 'var(--success)' : 'var(--danger)'">
+              {{ result()!.valid ? 'check_circle' : 'cancel' }}
+            </span>
+            <div>
+              <strong>{{ result()!.valid ? 'Billet valide' : 'Billet invalide' }}</strong>
+              <p style="font-size:13px; color:var(--text-secondary);">
+                <ng-container *ngIf="result()!.data?.nomPassager">
+                  Passager : {{ result()!.data.nomPassager }} - Siège N° {{ result()!.data.numeroSiege }}
+                </ng-container>
+                <ng-container *ngIf="!result()!.data?.nomPassager">
+                  Billet non reconnu
+                </ng-container>
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="premium-card stagger-5 animate-fade-in-up" style="opacity:0; margin-top:16px;">
+        <h3 style="margin-bottom:12px; font-size:16px;">Historique</h3>
+        <div *ngIf="scanHistory().length === 0" style="color:var(--text-muted); font-size:14px;">Aucun scan</div>
+        <div class="scan-history-item" *ngFor="let h of scanHistory()">
+          <span class="material-icons" [style.color]="h.valid ? 'var(--success)' : 'var(--danger)'">
+            {{ h.valid ? 'check_circle' : 'cancel' }}
+          </span>
+          <span>{{ h.code }}</span>
+          <span style="margin-left:auto; font-size:12px; color:var(--text-muted);">
+            {{ h.time | date:'HH:mm:ss' }}
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

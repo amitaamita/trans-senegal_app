@@ -1,0 +1,72 @@
+.scan-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+.scan-section {
+  text-align: center;
+}
+
+.scan-placeholder {
+  width: 100%;
+  aspect-ratio: 4/3;
+  background: var(--bg-hover);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text-muted);
+
+  .material-icons {
+    font-size: 48px;
+  }
+}
+
+.scan-right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.scan-result .premium-card-flat {
+  padding: 20px;
+  border: 2px solid;
+  transition: all 0.3s ease;
+}
+
+.result-valid {
+  border-color: var(--success);
+  background: var(--success-light);
+}
+
+.result-invalid {
+  border-color: var(--danger);
+  background: var(--danger-light);
+}
+
+.scan-history-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-light);
+  font-size: 14px;
+  color: var(--text-primary);
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  .material-icons {
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 768px) {
+  .scan-layout {
+    grid-template-columns: 1fr;
+  }
+}

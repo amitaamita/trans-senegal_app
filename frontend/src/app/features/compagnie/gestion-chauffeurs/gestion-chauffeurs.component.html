@@ -1,0 +1,54 @@
+<div class="page-content">
+  <div class="page-header flex justify-between items-center stagger-1 animate-fade-in-up" style="opacity:0">
+    <div><h1>Chauffeurs</h1><p>Gérez vos chauffeurs</p></div>
+    <button class="btn btn-primary" (click)="openCreate()"><span class="material-icons">add</span> Ajouter</button>
+  </div>
+
+  <div class="premium-card stagger-2 animate-fade-in-up" style="opacity:0">
+    <app-loading *ngIf="loading()" type="table" [count]="4"></app-loading>
+
+    <div class="table-container" *ngIf="!loading() && chauffeurs().length > 0" style="border:none; box-shadow:none;">
+      <table class="premium-table">
+        <thead>
+          <tr><th>Nom</th><th>Téléphone</th><th>Permis</th><th>Disponible</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let c of chauffeurs()">
+            <td><strong>{{ c.prenom }} {{ c.nom }}</strong></td>
+            <td>{{ c.telephone }}</td>
+            <td>{{ c.numeroPermis }}</td>
+            <td>
+              <button class="btn btn-sm" [class.btn-success]="c.disponible" [class.btn-ghost]="!c.disponible" (click)="toggleDisponibilite(c)">
+                {{ c.disponible ? 'Disponible' : 'Indisponible' }}
+              </button>
+            </td>
+            <td><button class="btn btn-icon btn-ghost btn-sm" (click)="openEdit(c)"><span class="material-icons">edit</span></button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" *ngIf="showModal()" (click)="showModal.set(false)">
+  <div class="modal" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>{{ editingId() ? 'Modifier' : 'Ajouter' }} chauffeur</h3>
+      <button class="modal-close" (click)="showModal.set(false)"><span class="material-icons">close</span></button>
+    </div>
+    <div class="modal-body">
+      <form [formGroup]="form">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+          <div class="form-group"><label class="form-label">Nom</label><input class="form-input" formControlName="nom" /></div>
+          <div class="form-group"><label class="form-label">Prénom</label><input class="form-input" formControlName="prenom" /></div>
+        </div>
+        <div class="form-group"><label class="form-label">Téléphone</label><input class="form-input" formControlName="telephone" /></div>
+        <div class="form-group"><label class="form-label">Numéro de permis</label><input class="form-input" formControlName="numeroPermis" /></div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" (click)="showModal.set(false)">Annuler</button>
+      <button class="btn btn-primary" (click)="save()">Enregistrer</button>
+    </div>
+  </div>
+</div>

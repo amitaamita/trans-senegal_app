@@ -1,0 +1,37 @@
+<div class="page-content">
+  <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+    <h1>Tableau de bord</h1>
+    <p>Vue d'ensemble de votre activité</p>
+  </div>
+
+  <div class="stats-grid">
+    <app-stat-card icon="route" [value]="stats().totalTrajets" label="Trajets" color="primary" [delay]="100"></app-stat-card>
+    <app-stat-card icon="confirmation_number" [value]="stats().reservationsAujourdhui" label="Réservations aujourd'hui" color="accent" [delay]="200"></app-stat-card>
+    <app-stat-card icon="payments" [value]="stats().revenus" label="Revenus (FCFA)" color="secondary" [delay]="300" prefix="" suffix=""></app-stat-card>
+    <app-stat-card icon="directions_bus" [value]="stats().vehiculesActifs" label="Véhicules actifs" color="info" [delay]="400"></app-stat-card>
+  </div>
+
+  <div class="charts-grid">
+    <div class="premium-card stagger-5 animate-fade-in-up" style="opacity:0">
+      <h3 style="margin-bottom:16px; font-size:16px;">Réservations par mois</h3>
+      <div class="chart-container">
+        <canvas baseChart [type]="'bar'" [data]="barChartData" [options]="barChartOptions"></canvas>
+      </div>
+    </div>
+    <div class="premium-card stagger-6 animate-fade-in-up" style="opacity:0">
+      <h3 style="margin-bottom:16px; font-size:16px;">Moyens de paiement</h3>
+      <div class="chart-container">
+        <canvas baseChart [type]="'doughnut'" [data]="doughnutData" [options]="doughnutOptions"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="premium-card stagger-7 animate-fade-in-up" style="opacity:0; margin-top:24px;">
+    <div class="card-header">
+      <h3>Réservations récentes</h3>
+    </div>
+    <div *ngIf="recentReservations.length === 0" class="empty-state" style="padding:30px">
+      <p style="color:var(--text-muted)">Aucune réservation récente</p>
+    </div>
+  </div>
+</div>
