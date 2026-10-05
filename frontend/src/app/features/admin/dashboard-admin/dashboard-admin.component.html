@@ -1,0 +1,33 @@
+<div class="page-content">
+  <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+    <h1>Administration</h1>
+    <p>Vue d'ensemble de la plateforme</p>
+  </div>
+
+  <div class="stats-grid">
+    <app-stat-card icon="people" [value]="stats().totalUtilisateurs" label="Utilisateurs" color="primary" [delay]="100"></app-stat-card>
+    <app-stat-card icon="route" [value]="stats().totalTrajets" label="Trajets" color="info" [delay]="200"></app-stat-card>
+    <app-stat-card icon="confirmation_number" [value]="stats().totalReservations" label="Réservations" color="accent" [delay]="300"></app-stat-card>
+    <app-stat-card icon="payments" [value]="stats().revenus" label="Revenus (FCFA)" color="secondary" [delay]="400"></app-stat-card>
+  </div>
+
+  <div class="charts-grid">
+    <div class="premium-card stagger-5 animate-fade-in-up" style="opacity:0">
+      <h3 style="margin-bottom:16px; font-size:16px;">Tendance des réservations</h3>
+      <div class="chart-container">
+        <canvas baseChart [type]="'line'" [data]="lineData" [options]="lineOptions"></canvas>
+      </div>
+    </div>
+    <div class="premium-card stagger-6 animate-fade-in-up" style="opacity:0">
+      <h3 style="margin-bottom:16px; font-size:16px;">Utilisateurs par rôle</h3>
+      <div class="chart-container">
+        <canvas baseChart [type]="'pie'" [data]="pieData" [options]="pieOptions"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="premium-card stagger-7 animate-fade-in-up" style="opacity:0; margin-top:24px;">
+    <h3 style="margin-bottom:16px; font-size:16px;">Bus en temps réel</h3>
+    <div class="map-container" id="admin-bus-map"></div>
+  </div>
+</div>

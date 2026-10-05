@@ -1,0 +1,140 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { CommonModule, DatePipe } from '@angular/common';
+import { ReactiveFormsModule, FormBuilder } from '@angular/forms';
+import { ApiService } from '../../../core/services/api.service';
+import { NotificationService } from '../../../core/services/notification.service';
+
+interface Utilisateur {
+  id: number; nom: string; prenom: string; email: string;
+  role: string; actif: boolean; dateCreation: string;
+}
+
+@Component({
+  selector: 'app-gestion-utilisateurs',
+  standalone: true,
+  imports: [CommonModule, DatePipe, ReactiveFormsModule],
+  template: `
+    <div class="page-container">
+      <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+        <div>
+          <h1 class="page-title">👥 Utilisateurs</h1>
+          <p class="page-subtitle">Gérez les comptes utilisateurs</p>
+        </div>
+      </div>
+
+      <div class="search-bar stagger-2 animate-fade-in-up" style="opacity:0">
+        <input type="text" class="form-control" placeholder="Rechercher un utilisateur..." [formControl]="searchCtrl" />
+      </div>
+
+      <div class="card table-card stagger-3 animate-fade-in-up" style="opacity:0">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Nom</th><th>Prénom</th><th>Email</th><th>Rôle</th><th>Statut</th><th>Date création</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let u of filtered(); let i = index"
+                  [class]="'stagger-' + ((i % 4) + 2) + ' animate-fade-in-up'" style="opacity:0">
+                <td><strong>{{ u.nom }}</strong></td>
+                <td>{{ u.prenom }}</td>
+                <td>{{ u.email }}</td>
+                <td><span class="badge" [ngClass]="getRoleClass(u.role)">{{ getRoleLabel(u.role) }}</span></td>
+                <td>
+                  <button class="toggle-badge" [class.active]="u.actif" (click)="toggleActif(u)">
+                    {{ u.actif ? '● Actif' : '○ Inactif' }}
+                  </button>
+                </td>
+                <td>{{ u.dateCreation | date:'dd/MM/yyyy' }}</td>
+                <td class="actions-cell">
+                  <button class="btn-icon btn-danger" (click)="deleteUser(u.id)" title="Supprimer">🗑️</button>
+                </td>
+              </tr>
+              <tr *ngIf="filtered().length === 0"><td colspan="7" class="empty-cell">Aucun utilisateur trouvé</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `,
+  styles: [`
+    .page-container { max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
+    .page-header { margin-bottom: 24px; }
+    .page-title { font-size: 28px; font-weight: 800; color: var(--text-primary); margin: 0 0 6px 0; }
+    .page-subtitle { font-size: 15px; color: var(--text-secondary); margin: 0; }
+    .search-bar { margin-bottom: 20px; }
+    .search-bar .form-control { max-width: 400px; padding: 12px 18px; border-radius: 12px; border: 1.5px solid var(--border-light, #e8eaed); background: var(--bg-card, #fff); color: var(--text-primary); font-size: 14px; outline: none; width: 100%; }
+    .search-bar .form-control:focus { border-color: var(--primary, #1a73e8); box-shadow: 0 0 0 3px rgba(26,115,232,0.1); }
+    .table-card { padding: 0; overflow: hidden; }
+    .table-wrap { overflow-x: auto; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .data-table th { text-align: left; padding: 14px 18px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-body, #f8f8f8); }
+    .data-table td { padding: 14px 18px; color: var(--text-primary); border-bottom: 1px solid var(--border-light, #e8eaed); }
+    .data-table tr:hover td { background: rgba(26,115,232,0.02); }
+    .actions-cell { white-space: nowrap; }
+    .btn-icon { background: none; border: none; cursor: pointer; padding: 6px 8px; border-radius: 8px; font-size: 16px; transition: all 0.2s; }
+    .btn-icon:hover { background: var(--bg-body, #f0f0f0); }
+    .btn-icon.btn-danger:hover { background: rgba(244,67,54,0.1); }
+    .badge { padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; }
+    .badge-admin { background: rgba(156,39,176,0.12); color: #9c27b0; }
+    .badge-compagnie { background: rgba(26,115,232,0.12); color: #1a73e8; }
+    .badge-chauffeur { background: rgba(255,152,0,0.12); color: #ff9800; }
+    .badge-passager { background: rgba(0,200,83,0.12); color: #00c853; }
+    .toggle-badge { padding: 5px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; border: 1.5px solid var(--border-light, #e8eaed); background: var(--bg-body, #f5f5f5); color: var(--text-muted); cursor: pointer; transition: all 0.2s; }
+    .toggle-badge.active { background: rgba(0,200,83,0.1); border-color: rgba(0,200,83,0.3); color: #00c853; }
+    .toggle-badge:hover { transform: scale(1.03); }
+    .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
+  `],
+})
+export class GestionUtilisateursComponent implements OnInit {
+  private api = inject(ApiService);
+  private fb = inject(FormBuilder);
+  private notify = inject(NotificationService);
+
+  searchCtrl = this.fb.control('');
+  utilisateurs = signal<Utilisateur[]>([]);
+  filtered = signal<Utilisateur[]>([]);
+
+  ngOnInit(): void {
+    this.loadUsers();
+    this.searchCtrl.valueChanges.subscribe(() => this.applyFilter());
+  }
+
+  private loadUsers(): void {
+    this.api.get<Utilisateur[]>('/admin/utilisateurs').subscribe({
+      next: (d) => { this.utilisateurs.set(d || []); this.applyFilter(); },
+      error: () => this.notify.error('Erreur de chargement'),
+    });
+  }
+
+  private applyFilter(): void {
+    const q = (this.searchCtrl.value || '').toLowerCase();
+    this.filtered.set(this.utilisateurs().filter(u =>
+      u.nom.toLowerCase().includes(q) || u.prenom.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+    ));
+  }
+
+  toggleActif(u: Utilisateur): void {
+    this.api.put(`/admin/utilisateurs/${u.id}`, { ...u, actif: !u.actif }).subscribe({
+      next: () => this.loadUsers(),
+      error: () => this.notify.error('Erreur de mise à jour'),
+    });
+  }
+
+  deleteUser(id: number): void {
+    if (!confirm('Supprimer cet utilisateur ?')) return;
+    this.api.delete(`/admin/utilisateurs/${id}`).subscribe({
+      next: () => { this.loadUsers(); this.notify.success('Utilisateur supprimé'); },
+      error: () => this.notify.error('Erreur de suppression'),
+    });
+  }
+
+  getRoleClass(r: string): string {
+    const map: Record<string, string> = { ADMIN: 'badge-admin', COMPAGNIE: 'badge-compagnie', CHAUFFEUR: 'badge-chauffeur', PASSAGER: 'badge-passager' };
+    return map[r] || 'badge-passager';
+  }
+
+  getRoleLabel(r: string): string {
+    const map: Record<string, string> = { ADMIN: 'Admin', COMPAGNIE: 'Compagnie', CHAUFFEUR: 'Chauffeur', PASSAGER: 'Passager' };
+    return map[r] || r;
+  }
+}
