@@ -1,0 +1,72 @@
+<div class="login-page">
+  <div class="login-left">
+    <div class="login-illustration">
+      <div class="illustration-icon">
+        <span class="material-icons">directions_bus_filled</span>
+      </div>
+      <h1>Trans Sénégal</h1>
+      <p>Votre plateforme de transport en toute simplicité</p>
+      <div class="login-features">
+        <div class="feature-item">
+          <span class="material-icons">search</span>
+          <span>Recherchez vos trajets</span>
+        </div>
+        <div class="feature-item">
+          <span class="material-icons">event_seat</span>
+          <span>Réservez votre siège</span>
+        </div>
+        <div class="feature-item">
+          <span class="material-icons">qr_code_2</span>
+          <span>Billet numérique QR</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="login-right">
+    <div class="login-form-wrapper">
+      <h2 class="form-title stagger-1 animate-fade-in-up" style="opacity:0">Connexion</h2>
+      <p class="form-subtitle stagger-2 animate-fade-in-up" style="opacity:0">Connectez-vous à votre compte</p>
+
+      <form [formGroup]="form" (ngSubmit)="onSubmit()">
+        <div class="form-group stagger-3 animate-fade-in-up" style="opacity:0">
+          <label class="form-label">Adresse email</label>
+          <div class="form-input-icon">
+            <input type="email" class="form-input" formControlName="email" placeholder="email@exemple.com" />
+            <span class="material-icons">mail</span>
+          </div>
+          <div class="form-error" *ngIf="email?.invalid && email?.touched">
+            <span class="material-icons">error</span>
+            <span *ngIf="email?.errors?.['required']">Email requis</span>
+            <span *ngIf="email?.errors?.['email']">Email invalide</span>
+          </div>
+        </div>
+
+        <div class="form-group stagger-4 animate-fade-in-up" style="opacity:0">
+          <label class="form-label">Mot de passe</label>
+          <div class="form-input-icon">
+            <input [type]="showPassword() ? 'text' : 'password'" class="form-input" formControlName="motDePasse" placeholder="Votre mot de passe" />
+            <span class="material-icons">lock</span>
+          </div>
+          <button type="button" class="toggle-password" (click)="togglePassword()">
+            <span class="material-icons">{{ showPassword() ? 'visibility_off' : 'visibility' }}</span>
+          </button>
+          <div class="form-error" *ngIf="motDePasse?.invalid && motDePasse?.touched">
+            <span class="material-icons">error</span>
+            <span *ngIf="motDePasse?.errors?.['required']">Mot de passe requis</span>
+            <span *ngIf="motDePasse?.errors?.['minlength']">Minimum 6 caractères</span>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg stagger-5 animate-fade-in-up" style="opacity:0" [disabled]="loading()">
+          <span class="spinner spinner-sm" *ngIf="loading()"></span>
+          <span *ngIf="!loading()">Se connecter</span>
+        </button>
+      </form>
+
+      <div class="login-footer stagger-6 animate-fade-in-up" style="opacity:0">
+        <p>Pas encore de compte ? <a routerLink="/register" class="link">Créer un compte</a></p>
+      </div>
+    </div>
+  </div>
+</div>
