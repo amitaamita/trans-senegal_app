@@ -1,0 +1,78 @@
+<div class="page-content">
+  <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+    <h1>Rechercher un trajet</h1>
+    <p>Trouvez le bus idéal pour votre voyage</p>
+  </div>
+
+  <div class="premium-card stagger-2 animate-fade-in-up" style="opacity:0; margin-bottom: 28px;">
+    <form [formGroup]="form" (ngSubmit)="search()">
+      <div class="search-form-row">
+        <div class="form-group" style="margin-bottom:0; flex:1">
+          <label class="form-label">Départ</label>
+          <input type="text" class="form-input" formControlName="villeDepart" placeholder="Dakar" />
+        </div>
+        <div class="search-arrow">
+          <span class="material-icons">swap_horiz</span>
+        </div>
+        <div class="form-group" style="margin-bottom:0; flex:1">
+          <label class="form-label">Arrivée</label>
+          <input type="text" class="form-input" formControlName="villeArrivee" placeholder="Saint-Louis" />
+        </div>
+        <div class="form-group" style="margin-bottom:0; flex:1">
+          <label class="form-label">Date</label>
+          <input type="date" class="form-input" formControlName="dateDepart" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg">
+          <span class="material-icons">search</span>
+          Rechercher
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <app-loading *ngIf="loading()" type="cards" [count]="3"></app-loading>
+
+  <div *ngIf="!loading() && searched() && results().length === 0" class="empty-state">
+    <div class="empty-icon"><span class="material-icons">search_off</span></div>
+    <h3>Aucun trajet trouvé</h3>
+    <p>Essayez de modifier vos critères de recherche</p>
+  </div>
+
+  <div class="results-grid" *ngIf="!loading()">
+    <div
+      *ngFor="let r of results(); let i = index"
+      class="search-card"
+      [style.animationDelay]="i * 80 + 'ms'"
+    >
+      <div class="search-card-header">
+        <div class="route">
+          <span class="city">{{ r.villeDepart }}</span>
+          <span class="material-icons">directions_bus</span>
+          <span class="city">{{ r.villeArrivee }}</span>
+        </div>
+        <span class="badge badge-primary">{{ r.nbPlacesDisponibles }} places</span>
+      </div>
+      <div class="search-card-details">
+        <div class="detail">
+          <span class="material-icons">calendar_today</span>
+          <span>{{ formatDate(r.dateDepart) }}</span>
+        </div>
+        <div class="detail">
+          <span class="material-icons">schedule</span>
+          <span>{{ r.heureDepart }}</span>
+        </div>
+        <div class="detail">
+          <span class="material-icons">payments</span>
+          <span class="price">{{ r.prix | number:'fr-FR' }} FCFA</span>
+        </div>
+      </div>
+      <div class="search-card-footer">
+        <span class="company">{{ r.nomCompagnie }}</span>
+        <button class="btn btn-primary btn-sm" (click)="reserver(r.id)">
+          Réserver
+          <span class="material-icons">arrow_forward</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,58 @@
+<div class="page-content">
+  <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+    <h1>Mon Profil</h1>
+    <p>Gérez vos informations personnelles</p>
+  </div>
+
+  <div class="profile-layout">
+    <!-- Profile Card -->
+    <div class="premium-card stagger-2 animate-fade-in-up" style="opacity:0">
+      <div class="profile-avatar-section">
+        <div class="profile-avatar">
+          {{ (user$ | async)?.prenom?.[0] || '?' }}{{ (user$ | async)?.nom?.[0] || '' }}
+        </div>
+        <h3>{{ (user$ | async)?.prenom }} {{ (user$ | async)?.nom }}</h3>
+        <span class="badge badge-primary">{{ (user$ | async)?.role }}</span>
+      </div>
+
+      <div class="profile-theme">
+        <h4 style="font-size:14px; margin-bottom:12px; color:var(--text-primary);">Préférences</h4>
+        <div class="theme-toggle-card" (click)="toggleTheme()">
+          <span class="material-icons">{{ isDark ? 'dark_mode' : 'light_mode' }}</span>
+          <span>Thème : {{ isDark ? 'Sombre' : 'Clair' }}</span>
+          <span class="material-icons" style="margin-left:auto;">{{ isDark ? 'toggle_on' : 'toggle_off' }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Edit Form -->
+    <div class="premium-card stagger-3 animate-fade-in-up" style="opacity:0">
+      <h3 style="margin-bottom:20px; font-size:16px; color:var(--text-primary);">Informations personnelles</h3>
+      <form [formGroup]="form" (ngSubmit)="save()">
+        <div class="form-group">
+          <label class="form-label">Nom</label>
+          <input type="text" class="form-input" formControlName="nom" />
+          <div class="form-error" *ngIf="form.get('nom')?.invalid && form.get('nom')?.touched">Nom requis</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Prénom</label>
+          <input type="text" class="form-input" formControlName="prenom" />
+          <div class="form-error" *ngIf="form.get('prenom')?.invalid && form.get('prenom')?.touched">Prénom requis</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input type="email" class="form-input" formControlName="email" />
+          <div class="form-error" *ngIf="form.get('email')?.invalid && form.get('email')?.touched">Email invalide</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Téléphone</label>
+          <input type="tel" class="form-input" formControlName="telephone" placeholder="+221 77 123 45 67" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" [disabled]="saving()">
+          <span class="spinner spinner-sm" *ngIf="saving()"></span>
+          <span *ngIf="!saving()">Enregistrer les modifications</span>
+        </button>
+      </form>
+    </div>
+  </div>
+</div>

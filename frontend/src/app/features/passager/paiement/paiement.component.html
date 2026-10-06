@@ -1,0 +1,84 @@
+<div class="page-content">
+  <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+    <h1>Paiement</h1>
+    <p>Choisissez votre méthode de paiement</p>
+  </div>
+
+  <app-loading *ngIf="loading()" type="spinner"></app-loading>
+
+  <!-- Success State -->
+  <div *ngIf="success()" class="success-container animate-scale-in">
+    <div class="success-checkmark">
+      <span class="material-icons">check</span>
+    </div>
+    <h2 style="margin-top:20px; color: var(--text-primary);">Paiement réussi !</h2>
+    <p style="color: var(--text-secondary); margin-bottom:24px;">Votre billet a été confirmé</p>
+    <button class="btn btn-primary btn-lg" (click)="goBillet()">
+      <span class="material-icons">confirmation_number</span>
+      Voir mon billet
+    </button>
+  </div>
+
+  <!-- Payment Form -->
+  <div *ngIf="!loading() && !success() && reservation()" class="payment-layout">
+    <!-- Payment Methods -->
+    <div class="premium-card stagger-2 animate-fade-in-up" style="opacity:0">
+      <h3>Méthode de paiement</h3>
+      <div class="payment-methods">
+        <div
+          *ngFor="let m of methods"
+          class="payment-card"
+          [class.selected]="selectedMethod() === m.id"
+          (click)="selectedMethod.set(m.id)"
+        >
+          <div class="payment-icon" [class]="m.cssClass">{{ m.icon }}</div>
+          <div>
+            <strong style="font-size:15px;">{{ m.name }}</strong>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">Paiement mobile</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Summary -->
+    <div class="premium-card stagger-3 animate-fade-in-up" style="opacity:0">
+      <h3>Récapitulatif</h3>
+      <div class="receipt">
+        <div class="receipt-row">
+          <span>Code</span>
+          <strong>{{ reservation()!.code }}</strong>
+        </div>
+        <div class="receipt-row">
+          <span>Trajet</span>
+          <span>{{ reservation()!.trajet.villeDepart }} → {{ reservation()!.trajet.villeArrivee }}</span>
+        </div>
+        <div class="receipt-row">
+          <span>Date</span>
+          <span>{{ reservation()!.trajet.dateDepart | date:'dd MMM yyyy' }}</span>
+        </div>
+        <div class="receipt-row">
+          <span>Siège</span>
+          <span>N° {{ reservation()!.numeroSiege }}</span>
+        </div>
+        <div class="receipt-row">
+          <span>Compagnie</span>
+          <span>{{ reservation()!.trajet.nomCompagnie }}</span>
+        </div>
+        <div class="receipt-row total">
+          <span>Total</span>
+          <span>{{ reservation()!.prix | number:'fr-FR' }} FCFA</span>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" style="margin-top:24px" (click)="pay()" [disabled]="paying()">
+        <span class="spinner spinner-sm" *ngIf="paying()"></span>
+        <span *ngIf="!paying()">
+          <span class="material-icons">lock</span>
+          Payer {{ reservation()!.prix | number:'fr-FR' }} FCFA
+        </span>
+      </button>
+      <p style="text-align:center; font-size:11px; color:var(--text-muted); margin-top:12px;">
+        Paiement sécurisé et crypté
+      </p>
+    </div>
+  </div>
+</div>

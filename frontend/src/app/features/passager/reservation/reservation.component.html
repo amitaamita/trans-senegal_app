@@ -1,0 +1,62 @@
+<div class="page-content">
+  <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+    <h1>Réservation</h1>
+    <p>Sélectionnez votre siège</p>
+  </div>
+
+  <app-loading *ngIf="loading()" type="spinner"></app-loading>
+
+  <div *ngIf="!loading() && trajet()" class="reservation-layout">
+    <!-- Trip Summary -->
+    <div class="premium-card stagger-2 animate-fade-in-up" style="opacity:0">
+      <h3 style="margin-bottom:16px; font-size:16px; color: var(--text-primary);">Détails du trajet</h3>
+      <div class="trip-summary">
+        <div class="trip-point">
+          <div class="trip-dot"></div>
+          <div class="trip-city">{{ trajet()!.villeDepart }}</div>
+          <div class="trip-date">{{ trajet()!.dateDepart | date:'dd MMM yyyy' }} à {{ trajet()!.heureDepart }}</div>
+        </div>
+        <div class="trip-line"><span class="material-icons">directions_bus</span></div>
+        <div class="trip-point">
+          <div class="trip-dot"></div>
+          <div class="trip-city">{{ trajet()!.villeArrivee }}</div>
+          <div class="trip-date">{{ trajet()!.nomCompagnie }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Seat Map -->
+    <div class="premium-card stagger-3 animate-fade-in-up" style="opacity:0">
+      <h3 style="margin-bottom:16px; font-size:16px; color: var(--text-primary);">Sélection du siège</h3>
+      <app-seat-map
+        [seats]="seats()"
+        [selectedSeat]="selectedSeat()"
+        [nbPlaces]="nbPlaces"
+        (seatSelected)="onSeatSelect($event)"
+      ></app-seat-map>
+    </div>
+
+    <!-- Price Summary -->
+    <div class="premium-card stagger-4 animate-fade-in-up" style="opacity:0">
+      <h3 style="margin-bottom:16px; font-size:16px; color: var(--text-primary);">Récapitulatif</h3>
+      <div class="price-rows">
+        <div class="price-row">
+          <span>Trajet</span>
+          <span>{{ totalPrice | number:'fr-FR' }} FCFA</span>
+        </div>
+        <div class="price-row" *ngIf="selectedSeat()">
+          <span>Siège N° {{ selectedSeat() }}</span>
+          <span>Inclus</span>
+        </div>
+        <div class="price-row total">
+          <span>Total</span>
+          <span>{{ totalPrice | number:'fr-FR' }} FCFA</span>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" style="margin-top:20px" (click)="proceedToPayment()" [disabled]="!selectedSeat()">
+        <span class="material-icons">payment</span>
+        Procéder au paiement
+      </button>
+    </div>
+  </div>
+</div>

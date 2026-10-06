@@ -1,0 +1,22 @@
+.suivi-page {
+  position: relative;
+  height: calc(100vh - var(--navbar-height));
+  margin-top: var(--navbar-height);
+}
+
+.suivi-content {
+  position: relative;
+  height: 100%;
+}
+
+.bus-info-overlay {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 500;
+  min-width: 250px;
+}
+
+.bus-info-card {
+  padding: 16px;
+}

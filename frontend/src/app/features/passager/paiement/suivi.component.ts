@@ -1,0 +1,246 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { CommonModule, DatePipe } from '@angular/common';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { ApiService } from '../../../core/services/api.service';
+import { NotificationService } from '../../../core/services/notification.service';
+
+interface ReservationDetail {
+  id: number;
+  code: string;
+  montantTotal: number;
+  dateReservation: string;
+  trajet: {
+    id: number;
+    gareDepart: {
+      ville: string;
+    };
+    gareArrivee: {
+      ville: string;
+    };
+    dateDepart: string;
+    heureDepart: string;
+    prix: number;
+    compagnie: {
+      nomCompagnie: string;
+    };
+  };
+  place: {
+    numero: string;
+  };
+}
+
+interface PaymentResponse {
+  succes: boolean;
+  billetId: number;
+  message: string;
+}
+
+@Component({
+  selector: 'app-paiement',
+  standalone: true,
+  imports: [CommonModule, RouterModule, DatePipe],
+  template: `
+    <div class="page-container">
+      <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+        <h1 class="page-title">💰 Paiement</h1>
+        <p class="page-subtitle">Choisissez votre méthode de paiement</p>
+      </div>
+
+      <!-- Loading -->
+      <div *ngIf="loading()" class="shimmer-container animate-fade-in-up" style="opacity:0">
+        <div class="shimmer-card" style="height:180px;margin-bottom:24px;"></div>
+        <div class="shimmer-card" style="height:320px;"></div>
+      </div>
+
+      <!-- Success State -->
+      <div *ngIf="!loading() && success()" class="success-container animate-scale-in">
+        <div class="success-checkmark">
+          <svg width="80" height="80" viewBox="0 0 80 80">
+            <circle cx="40" cy="40" r="36" fill="none" stroke="#00c853" stroke-width="3" class="check-circle"/>
+            <path d="M24 42 L34 52 L56 30" fill="none" stroke="#00c853" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="check-mark"/>
+          </svg>
+        </div>
+        <h2 style="margin-top:24px; color: var(--text-primary); font-size:24px;">Paiement réussi !</h2>
+        <p style="color: var(--text-secondary); margin-bottom:28px; font-size:15px;">Votre billet a été confirmé et est prêt</p>
+        <button class="btn btn-primary btn-lg" (click)="goBillet()">
+          <span style="margin-right:8px;">🎫</span> Voir mon billet
+        </button>
+      </div>
+
+      <!-- Error State -->
+      <div *ngIf="!loading() && hasError()" class="error-container animate-fade-in-up" style="opacity:0">
+        <div class="error-icon">❌</div>
+        <h3 style="color: var(--error); margin-top:16px;">Paiement échoué</h3>
+        <p style="color: var(--text-secondary); margin-bottom:20px;">{{ errorMsg() }}</p>
+        <button class="btn btn-primary" (click)="retry()">
+          <span style="margin-right:6px;">🔄</span> Réessayer
+        </button>
+      </div>
+
+      <!-- Payment Form -->
+      <div *ngIf="!loading() && !success() && !hasError() && reservation()" class="payment-layout">
+        <!-- Payment Methods -->
+        <div class="card stagger-2 animate-fade-in-up" style="opacity:0">
+          <h3 style="margin-bottom:20px; font-size:16px; color: var(--text-primary); font-weight:600;">Méthode de paiement</h3>
+          <div class="payment-methods">
+            <div
+              *ngFor="let m of methods"
+              class="payment-card"
+              [class.selected]="selectedMethod() === m.id"
+              (click)="selectedMethod.set(m.id)"
+            >
+              <div class="payment-icon" [style.background]="m.color">
+                <span style="font-weight:800; font-size:16px; color:#fff;">{{ m.icon }}</span>
+              </div>
+              <div>
+                <strong style="font-size:15px; color: var(--text-primary);">{{ m.name }}</strong>
+                <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">Paiement mobile money</div>
+              </div>
+              <div class="radio-dot" *ngIf="selectedMethod() === m.id">
+                <div class="radio-dot-inner"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Summary -->
+        <div class="card stagger-3 animate-fade-in-up" style="opacity:0">
+          <h3 style="margin-bottom:20px; font-size:16px; color: var(--text-primary); font-weight:600;">Récapitulatif</h3>
+          <div class="receipt">
+            <div class="receipt-row">
+              <span>Départ</span>
+              <strong>{{ reservation()!.trajet.gareDepart.ville }}</strong>
+            </div>
+            <div class="receipt-row">
+              <span>Arrivée</span>
+              <strong>{{ reservation()!.trajet.gareArrivee.ville }}</strong>
+            </div>
+            <div class="receipt-row">
+              <span>Date</span>
+              <span>{{ reservation()!.trajet.dateDepart | date:'dd MMM yyyy' }}</span>
+            </div>
+            <div class="receipt-row">
+              <span>Heure</span>
+              <span>{{ reservation()!.trajet.heureDepart }}</span>
+            </div>
+            <div class="receipt-row">
+              <span>Siège</span>
+              <span class="seat-badge">N° {{ reservation()!.place.numero }}</span>
+            </div>
+            <div class="receipt-row">
+              <span>Compagnie</span>
+              <span>{{ reservation()!.trajet.compagnie.nomCompagnie }}</span>
+            </div>
+            <div class="receipt-row total">
+              <span>Total</span>
+              <span>{{ reservation()!.montantTotal }} FCFA</span>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-block btn-lg" style="margin-top:24px" (click)="pay()" [disabled]="paying()">
+            <span *ngIf="paying()" class="spinner-spinner"></span>
+            <span *ngIf="!paying()">
+              <span style="margin-right:8px;">🔒</span>
+              Simuler le paiement
+            </span>
+          </button>
+          <p style="text-align:center; font-size:11px; color:var(--text-muted); margin-top:12px;">
+            🔒 Paiement sécurisé et crypté
+          </p>
+        </div>
+      </div>
+    </div>
+  `,
+  styles: [`
+    .page-container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
+    .page-header { margin-bottom: 32px; }
+    .page-title { font-size: 28px; font-weight: 800; color: var(--text-primary); margin: 0 0 8px 0; }
+    .page-subtitle { font-size: 15px; color: var(--text-secondary); margin: 0; }
+    .payment-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: stretch; }
+    .card { display: flex; flex-direction: column; padding: 28px; border-radius: 16px; background: var(--bg-card, #fff); border: 1px solid var(--border-light, #e8eaed); box-shadow: 0 2px 8px rgba(0,0,0,0.08); min-height: 450px; }
+    .payment-methods { display: flex; flex-direction: column; gap: 12px; }
+    .payment-card {
+      display: flex; align-items: center; gap: 16px;
+      padding: 18px 24px; border-radius: 14px;
+      border: 2px solid var(--border-light, #e8eaed);
+      background: var(--bg-card, #fff); cursor: pointer;
+      transition: all 0.25s ease; position: relative;
+    }
+    .payment-card:hover { border-color: var(--primary, #1a73e8); transform: translateY(-2px); box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+    .payment-card.selected { border-color: var(--primary, #1a73e8); background: rgba(26,115,232,0.05); }
+    .payment-icon { width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .radio-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--primary, #1a73e8); display: flex; align-items: center; justify-content: center; margin-left: auto; }
+    .radio-dot-inner { width: 10px; height: 10px; border-radius: 50%; background: var(--primary, #1a73e8); }
+    .receipt { display: flex; flex-direction: column; gap: 2px; }
+    .receipt-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; font-size: 14px; color: var(--text-secondary); border-bottom: 1px solid var(--border-light, #e8eaed); }
+    .receipt-row strong { color: var(--text-primary); font-weight: 600; }
+    .receipt-row.total { border-bottom: none; font-size: 22px; font-weight: 800; color: var(--primary, #1a73e8); padding-top: 16px; }
+    .seat-badge { background: var(--primary, #1a73e8); color: #fff; padding: 3px 10px; border-radius: 8px; font-weight: 700; font-size: 13px; }
+    .success-container { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 80px 20px; text-align: center; }
+    .check-circle { stroke-dasharray: 226; stroke-dashoffset: 226; animation: drawCircle 0.6s ease forwards; }
+    .check-mark { stroke-dasharray: 60; stroke-dashoffset: 60; animation: drawCheck 0.4s 0.5s ease forwards; }
+    @keyframes drawCircle { to { stroke-dashoffset: 0; } }
+    @keyframes drawCheck { to { stroke-dashoffset: 0; } }
+    .error-container { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; text-align: center; }
+    .error-icon { font-size: 48px; }
+    .shimmer-container { display: flex; flex-direction: column; gap: 24px; }
+    .shimmer-card { border-radius: 16px; background: linear-gradient(90deg, var(--bg-card, #f0f0f0) 25%, rgba(0,0,0,0.06) 50%, var(--bg-card, #f0f0f0) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    .spinner-spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; margin-right: 8px; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (max-width: 768px) { .payment-layout { grid-template-columns: 1fr; } }
+  `],
+})
+export class PaiementComponent implements OnInit {
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private api = inject(ApiService);
+  private notify = inject(NotificationService);
+
+  loading = signal(true);
+  paying = signal(false);
+  success = signal(false);
+  hasError = signal(false);
+  errorMsg = signal('');
+  reservation = signal<ReservationDetail | null>(null);
+  selectedMethod = signal<string>('WAVE');
+  reservationId = signal(0);
+  billetId = signal(0);
+
+  methods = [
+    { id: 'WAVE', name: 'Wave', icon: 'W', color: '#FF6F00' },
+    { id: 'ORANGE_MONEY', name: 'Orange Money', icon: 'OM', color: '#FF6600' },
+  ];
+
+  ngOnInit(): void {
+    const id = this.route.snapshot.paramMap.get('reservationId');
+    if (!id) { this.router.navigate(['/passager/recherche']); return; }
+    this.reservationId.set(Number(id));
+    this.api.get<ReservationDetail>(`/reservations/${id}`).subscribe({
+      next: (data) => { 
+        console.log('Données de réservation reçues:', data);
+        console.log('Montant total:', data.montantTotal);
+        this.reservation.set(data); 
+        this.loading.set(false); 
+      },
+      error: () => { this.notify.error('Réservation introuvable'); this.loading.set(false); },
+    });
+  }
+
+  pay(): void {
+    this.paying.set(true);
+    this.hasError.set(false);
+    this.api.post<PaymentResponse>(`/paiement/simuler?reservationId=${this.reservationId()}&moyenPaiement=${this.selectedMethod()}`, {}).subscribe({
+      next: (response) => {
+        this.paying.set(false);
+        this.success.set(true);
+        this.billetId.set(response.billetId);
+        this.notify.success('Paiement réussi !');
+      },
+      error: (err) => { this.paying.set(false); this.hasError.set(true); this.errorMsg.set(err?.error?.message || 'Le paiement a échoué. Veuillez réessayer.'); },
+    });
+  }
+
+  retry(): void { this.hasError.set(false); }
+
+  goBillet(): void { this.router.navigate(['/passager/billet', this.billetId()]); }
+}

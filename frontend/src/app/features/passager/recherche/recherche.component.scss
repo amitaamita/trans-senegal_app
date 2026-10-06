@@ -1,0 +1,35 @@
+.search-form-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.search-arrow {
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 8px;
+  color: var(--primary);
+
+  .material-icons {
+    font-size: 24px;
+  }
+}
+
+.results-grid {
+  display: grid;
+  gap: 16px;
+}
+
+@media (max-width: 768px) {
+  .search-form-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .search-arrow {
+    padding-bottom: 0;
+    transform: rotate(90deg);
+    align-self: center;
+  }
+}
