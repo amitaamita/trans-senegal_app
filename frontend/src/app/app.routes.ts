@@ -8,13 +8,13 @@ export const routes: Routes = [
   { path: 'register', loadComponent: () => import('./features/auth/register/register.component').then(m => m.RegisterComponent) },
   {
     path: 'passager',
-    canActivateChild: [authGuard, () => roleGuard('PASSAGER')],
+    canActivateChild: [authGuard, roleGuard('PASSAGER')],
     loadComponent: () => import('./shared/components/navbar/navbar.component').then(m => m.NavbarComponent),
     children: [
       { path: '', loadComponent: () => import('./features/passager/dashboard-passager/dashboard-passager.component').then(m => m.DashboardPassagerComponent) },
       { path: 'recherche', loadComponent: () => import('./features/passager/recherche/recherche.component').then(m => m.RechercheComponent) },
       { path: 'reservation/:trajetId', loadComponent: () => import('./features/passager/reservation/reservation.component').then(m => m.ReservationComponent) },
-      { path: 'paiement/:reservationId', loadComponent: () => import('./features/passager/paiement/paiement.component').then(m => m.PaiementComponent) },
+      { path: 'paiement/:reservationId', loadComponent: () => import('./features/passager/paiement/suivi.component').then(m => m.PaiementComponent) },
       { path: 'billet/:id', loadComponent: () => import('./features/passager/billet/billet.component').then(m => m.BilletComponent) },
       { path: 'historique', loadComponent: () => import('./features/passager/historique/historique.component').then(m => m.HistoriqueComponent) },
       { path: 'suivi/:trajetId', loadComponent: () => import('./features/passager/suivi/suivi.component').then(m => m.SuiviComponent) },
@@ -23,7 +23,7 @@ export const routes: Routes = [
   },
   {
     path: 'compagnie',
-    canActivateChild: [authGuard, () => roleGuard('COMPAGNIE')],
+    canActivateChild: [authGuard, roleGuard('COMPAGNIE')],
     loadComponent: () => import('./shared/components/navbar/navbar.component').then(m => m.NavbarComponent),
     children: [
       { path: '', loadComponent: () => import('./features/compagnie/dashboard-compagnie/dashboard-compagnie.component').then(m => m.DashboardCompagnieComponent) },
@@ -37,7 +37,7 @@ export const routes: Routes = [
   },
   {
     path: 'chauffeur',
-    canActivateChild: [authGuard, () => roleGuard('CHAUFFEUR')],
+    canActivateChild: [authGuard, roleGuard('CHAUFFEUR')],
     loadComponent: () => import('./shared/components/navbar/navbar.component').then(m => m.NavbarComponent),
     children: [
       { path: '', loadComponent: () => import('./features/chauffeur/dashboard-chauffeur/dashboard-chauffeur.component').then(m => m.DashboardChauffeurComponent) },
@@ -48,7 +48,7 @@ export const routes: Routes = [
   },
   {
     path: 'admin',
-    canActivateChild: [authGuard, () => roleGuard('ADMINISTRATEUR')],
+    canActivateChild: [authGuard, roleGuard('ADMINISTRATEUR')],
     loadComponent: () => import('./shared/components/navbar/navbar.component').then(m => m.NavbarComponent),
     children: [
       { path: '', loadComponent: () => import('./features/admin/dashboard-admin/dashboard-admin.component').then(m => m.DashboardAdminComponent) },
