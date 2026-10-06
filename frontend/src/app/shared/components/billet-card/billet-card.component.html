@@ -1,0 +1,60 @@
+<div class="ticket-card" *ngIf="billet">
+  <div class="ticket-header">
+    <div class="ticket-header-top">
+      <h3>Trans Sénégal</h3>
+      <span class="badge" [class]="statutClass">{{ billet.statut }}</span>
+    </div>
+    <div class="ticket-code">Billet N° {{ billet.code }}</div>
+  </div>
+
+  <div class="ticket-body">
+    <div class="ticket-route">
+      <div class="route-point">
+        <div class="route-dot"></div>
+        <div class="route-city">{{ billet.villeDepart }}</div>
+        <div class="route-time">{{ billet.heureDepart }}</div>
+      </div>
+      <div class="route-line">
+        <span class="material-icons">directions_bus</span>
+      </div>
+      <div class="route-point">
+        <div class="route-dot"></div>
+        <div class="route-city">{{ billet.villeArrivee }}</div>
+      </div>
+    </div>
+
+    <div class="ticket-divider"></div>
+
+    <div class="ticket-details-grid">
+      <div class="ticket-info-row">
+        <span class="label">Passager</span>
+        <span class="value">{{ billet.nomPassager }}</span>
+      </div>
+      <div class="ticket-info-row">
+        <span class="label">Date</span>
+        <span class="value">{{ billet.dateDepart | date:'dd MMM yyyy' }}</span>
+      </div>
+      <div class="ticket-info-row">
+        <span class="label">Siège</span>
+        <span class="value">N° {{ billet.numeroSiege }}</span>
+      </div>
+      <div class="ticket-info-row">
+        <span class="label">Compagnie</span>
+        <span class="value">{{ billet.nomCompagnie }}</span>
+      </div>
+    </div>
+
+    <div class="ticket-divider"></div>
+
+    <div class="ticket-qr" *ngIf="billet.qrCode">
+      <img [src]="billet.qrCode" alt="QR Code" />
+    </div>
+  </div>
+
+  <div class="ticket-footer">
+    <div class="ticket-price">
+      <span class="price-label">Prix total</span>
+      <span class="price-value">{{ billet.prix | number:'fr-FR' }} FCFA</span>
+    </div>
+  </div>
+</div>

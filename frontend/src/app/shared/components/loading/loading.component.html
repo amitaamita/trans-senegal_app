@@ -1,0 +1,25 @@
+<div class="loading-wrapper">
+  <!-- Spinner -->
+  <div *ngIf="type === 'spinner'" class="loading-spinner">
+    <div class="spinner spinner-lg"></div>
+  </div>
+
+  <!-- Skeleton cards -->
+  <div *ngIf="type === 'cards'" class="skeleton-cards">
+    <div *ngFor="let i of arr(count)" class="skeleton skeleton-card"></div>
+  </div>
+
+  <!-- Skeleton table rows -->
+  <div *ngIf="type === 'table'" class="skeleton-table">
+    <div *ngFor="let i of arr(count)" class="skeleton skeleton-row"></div>
+  </div>
+
+  <!-- Skeleton text lines -->
+  <div *ngIf="type === 'text'" class="skeleton-text-group">
+    <div class="skeleton skeleton-title"></div>
+    <div *ngFor="let i of arr(count)" class="skeleton skeleton-text"></div>
+  </div>
+
+  <!-- Generic skeleton -->
+  <div *ngIf="type === 'skeleton'" class="skeleton skeleton-card"></div>
+</div>

@@ -1,0 +1,44 @@
+<div class="seat-map-wrapper">
+  <div class="bus-shape">
+    <div class="bus-front">
+      <span class="material-icons">directions_bus</span>
+    </div>
+    <div class="seat-grid">
+      <ng-container *ngFor="let item of seatGrid; let i = index">
+        <div
+          *ngIf="isDriver(item)"
+          class="seat-driver"
+        >
+          <span class="material-icons">drive_eta</span> Chauffeur
+        </div>
+        <div *ngIf="isAisle(item)" class="seat-aisle"></div>
+        <div
+          *ngIf="isSeat(item)"
+          [class]="getSeatClass(item)"
+          (click)="onSelect(item)"
+        >
+          {{ item.numero }}
+        </div>
+      </ng-container>
+    </div>
+  </div>
+
+  <div class="seat-legend">
+    <div class="legend-item">
+      <div class="legend-color available"></div>
+      <span>Disponible</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color selected"></div>
+      <span>Sélectionné</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color reserved"></div>
+      <span>Réservé</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color disabled"></div>
+      <span>Occupé</span>
+    </div>
+  </div>
+</div>

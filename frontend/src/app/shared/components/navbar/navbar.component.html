@@ -1,0 +1,38 @@
+<nav class="navbar" [class.scrolled]="scrolled()">
+  <a routerLink="/passager" class="navbar-brand">
+    <div class="brand-icon">
+      <span class="material-icons">directions_bus</span>
+    </div>
+    <span class="brand-text">Trans Sénégal</span>
+  </a>
+
+  <div class="navbar-actions">
+    <button class="navbar-btn theme-toggle" [class.dark]="isDark" (click)="toggleTheme()" title="Changer le thème">
+      <span class="material-icons">{{ isDark ? 'light_mode' : 'dark_mode' }}</span>
+    </button>
+
+    <div class="user-menu">
+      <button class="user-menu-trigger" (click)="toggleDropdown()">
+        <div class="user-avatar">{{ initials }}</div>
+        <span class="user-name" *ngIf="currentUser$ | async as user">{{ user.prenom }}</span>
+        <span class="material-icons">expand_more</span>
+      </button>
+
+      <div class="user-dropdown" *ngIf="dropdownOpen()">
+        <a class="dropdown-item" routerLink="/passager/profil" (click)="dropdownOpen.set(false)">
+          <span class="material-icons">person</span>
+          Mon Profil
+        </a>
+        <div class="dropdown-divider"></div>
+        <button class="dropdown-item" (click)="logout()">
+          <span class="material-icons">logout</span>
+          Déconnexion
+        </button>
+      </div>
+    </div>
+
+    <button class="hamburger" (click)="toggleMobileMenu()">
+      <span class="material-icons">{{ mobileMenuOpen() ? 'close' : 'menu' }}</span>
+    </button>
+  </div>
+</nav>

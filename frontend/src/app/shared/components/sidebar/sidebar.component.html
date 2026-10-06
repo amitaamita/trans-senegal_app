@@ -1,0 +1,26 @@
+<aside class="sidebar" [class.collapsed]="collapsed" #sidebarEl>
+  <div class="sidebar-content">
+    <ng-container *ngFor="let section of sections; let si = index">
+      <div class="sidebar-section-title">{{ section.title }}</div>
+      <ng-container *ngFor="let item of section.items; let ii = index">
+        <a
+          class="sidebar-link"
+          [class.active]="item.route === currentRoute"
+          [routerLink]="item.route"
+          [style.animationDelay]="(si * 5 + ii * 3) * 10 + 'ms'"
+          [title]="item.label"
+        >
+          <span class="material-icons">{{ item.icon }}</span>
+          <span>{{ item.label }}</span>
+          <span class="link-badge" *ngIf="item.badge">{{ item.badge }}</span>
+        </a>
+      </ng-container>
+    </ng-container>
+  </div>
+
+  <button class="sidebar-toggle" [class.rotated]="collapsed" (click)="toggle()" title="Réduire le menu">
+    <span class="material-icons">chevron_left</span>
+  </button>
+</aside>
+
+<div class="sidebar-overlay" *ngIf="!collapsed" (click)="toggle()"></div>
