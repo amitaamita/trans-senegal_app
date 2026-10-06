@@ -1,0 +1,35 @@
+<div class="page-content">
+  <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+    <h1>Bonjour, {{ userName }} 👋</h1>
+    <p>Voici vos trajets assignés</p>
+  </div>
+
+  <div class="stats-grid">
+    <app-stat-card icon="route" [value]="trajets().length" label="Trajets assignés" color="primary" [delay]="100"></app-stat-card>
+    <app-stat-card icon="check_circle" [value]="trajetsTermines" label="Trajets terminés" color="accent" [delay]="200"></app-stat-card>
+  </div>
+
+  <div class="premium-card stagger-3 animate-fade-in-up" style="opacity:0">
+    <h3 style="margin-bottom:16px; font-size:16px;">Mes trajets</h3>
+    <app-loading *ngIf="loading()" type="table" [count]="3"></app-loading>
+    <div class="trajet-list" *ngIf="!loading()">
+      <div class="trajet-item premium-card-flat" *ngFor="let t of trajets(); let i = index" [style.animationDelay]="i * 60 + 'ms'">
+        <div class="trajet-route">
+          <strong>{{ t.villeDepart }}</strong>
+          <span class="material-icons">arrow_forward</span>
+          <strong>{{ t.villeArrivee }}</strong>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px; margin-top:8px;">
+          <span class="badge" [class]="getStatutClass(t.statut)">{{ t.statut }}</span>
+          <span style="font-size:13px; color:var(--text-secondary);">{{ t.dateDepart | date:'dd MMM yyyy' }}</span>
+          <a *ngIf="t.statut === 'EN_COURS'" class="btn btn-sm btn-primary" style="margin-left:auto;" routerLink="/chauffeur/gps">
+            <span class="material-icons">my_location</span> GPS
+          </a>
+        </div>
+      </div>
+      <div class="empty-state" *ngIf="trajets().length === 0" style="padding:30px">
+        <p style="color:var(--text-muted)">Aucun trajet assigné</p>
+      </div>
+    </div>
+  </div>
+</div>
