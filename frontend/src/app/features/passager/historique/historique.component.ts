@@ -1,0 +1,190 @@
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { CommonModule, DatePipe } from '@angular/common';
+import { Router, RouterModule } from '@angular/router';
+import { ApiService } from '../../../core/services/api.service';
+import { NotificationService } from '../../../core/services/notification.service';
+
+interface Reservation {
+  id: number;
+  billetId?: number;
+  code: string;
+  statut: string;
+  prix: number;
+  numeroSiege: string;
+  dateCreation: string;
+  trajet: {
+    id: number;
+    villeDepart: string;
+    villeArrivee: string;
+    dateDepart: string;
+    heureDepart: string;
+    nomCompagnie: string;
+  };
+}
+
+@Component({
+  selector: 'app-historique',
+  standalone: true,
+  imports: [CommonModule, RouterModule, DatePipe],
+  template: `
+    <div class="page-container">
+      <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+        <h1 class="page-title">📋 Historique</h1>
+        <p class="page-subtitle">Vos réservations passées et à venir</p>
+      </div>
+
+      <!-- Filter Tabs -->
+      <div class="filter-tabs stagger-2 animate-fade-in-up" style="opacity:0">
+        <button class="tab" *ngFor="let tab of tabs" [class.active]="activeTab() === tab.id" (click)="activeTab.set(tab.id)">
+          {{ tab.label }}
+          <span class="tab-count" *ngIf="tab.id === 'tous'">{{ reservations().length }}</span>
+        </button>
+      </div>
+
+      <!-- Loading -->
+      <div *ngIf="loading()" class="shimmer-list animate-fade-in-up" style="opacity:0">
+        <div class="shimmer-card" style="height:120px;margin-bottom:16px;" *ngFor="let i of [1,2,3]"></div>
+      </div>
+
+      <!-- Empty State -->
+      <div *ngIf="!loading() && filtered().length === 0" class="empty-state animate-fade-in-up" style="opacity:0">
+        <div class="empty-icon">📭</div>
+        <h3>Aucune réservation</h3>
+        <p>{{ activeTab() === 'tous' ? 'Vous n\'avez pas encore de réservation' : 'Aucune réservation dans cette catégorie' }}</p>
+        <a routerLink="/passager/recherche" class="btn btn-primary" style="margin-top:20px;">🔍 Rechercher un trajet</a>
+      </div>
+
+      <!-- Timeline -->
+      <div class="timeline" *ngIf="!loading() && filtered().length > 0">
+        <div class="timeline-item"
+          *ngFor="let r of filtered(); let i = index"
+          [class]="'stagger-' + ((i % 4) + 2) + ' animate-fade-in-up'"
+          style="opacity:0"
+          (click)="viewBillet(r.billetId)"
+        >
+          <div class="timeline-dot" [ngClass]="getDotClass(r.statut)"></div>
+          <div class="timeline-line"></div>
+          <div class="card timeline-card">
+            <div class="card-top">
+              <div>
+                <span class="card-code">{{ r.code }}</span>
+                <span class="badge" [ngClass]="getStatusClass(r.statut)">{{ getStatusLabel(r.statut) }}</span>
+              </div>
+              <div class="card-price">{{ r.prix | number:'fr-FR' }} FCFA</div>
+            </div>
+            <div class="card-route">
+              <span class="city">{{ r.trajet.villeDepart }}</span>
+              <span class="arrow">→</span>
+              <span class="city">{{ r.trajet.villeArrivee }}</span>
+            </div>
+            <div class="card-meta">
+              <span>📅 {{ r.trajet.dateDepart | date:'dd MMM yyyy' }} à {{ r.trajet.heureDepart }}</span>
+              <span>💺 Siège {{ r.numeroSiege }}</span>
+            </div>
+            <div class="card-footer">
+              <span class="company">{{ r.trajet.nomCompagnie }}</span>
+              <span class="view-link">Voir le billet →</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `,
+  styles: [`
+    .page-container { max-width: 720px; margin: 0 auto; padding: 32px 24px; }
+    .page-header { margin-bottom: 28px; }
+    .page-title { font-size: 28px; font-weight: 800; color: var(--text-primary); margin: 0 0 8px 0; }
+    .page-subtitle { font-size: 15px; color: var(--text-secondary); margin: 0; }
+    .filter-tabs { display: flex; gap: 8px; margin-bottom: 28px; flex-wrap: wrap; }
+    .tab { padding: 8px 20px; border-radius: 10px; border: 1.5px solid var(--border-light, #e8eaed); background: var(--bg-card, #fff); color: var(--text-secondary); font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 6px; }
+    .tab:hover { border-color: var(--primary, #1a73e8); color: var(--primary, #1a73e8); }
+    .tab.active { background: var(--primary, #1a73e8); color: #fff; border-color: var(--primary, #1a73e8); }
+    .tab-count { background: rgba(255,255,255,0.25); padding: 1px 8px; border-radius: 6px; font-size: 12px; }
+    .tab:not(.active) .tab-count { background: var(--bg-body, #f0f0f0); }
+    .timeline { position: relative; padding-left: 28px; }
+    .timeline-item { position: relative; margin-bottom: 24px; }
+    .timeline-dot { position: absolute; left: -36px; top: 28px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid; z-index: 1; }
+    .timeline-dot.dot-confirmed { background: rgba(0,200,83,0.2); border-color: #00c853; }
+    .timeline-dot.dot-pending { background: rgba(255,152,0,0.2); border-color: #ff9800; }
+    .timeline-dot.dot-cancelled { background: rgba(244,67,54,0.2); border-color: #f44336; }
+    .timeline-line { position: absolute; left: -31px; top: 44px; bottom: -24px; width: 2px; background: var(--border-light, #e8eaed); }
+    .timeline-item:last-child .timeline-line { display: none; }
+    .timeline-card { cursor: pointer; transition: all 0.25s; padding: 20px 24px; }
+    .timeline-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0,0,0,0.1); }
+    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .card-code { font-weight: 800; font-size: 15px; color: var(--text-primary); margin-right: 10px; }
+    .card-price { font-weight: 800; font-size: 17px; color: var(--primary, #1a73e8); }
+    .card-route { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+    .city { font-size: 17px; font-weight: 700; color: var(--text-primary); }
+    .arrow { color: var(--text-muted); font-size: 18px; }
+    .card-meta { display: flex; gap: 20px; font-size: 13px; color: var(--text-muted); margin-bottom: 12px; }
+    .card-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid var(--border-light, #e8eaed); }
+    .company { font-size: 13px; color: var(--text-secondary); }
+    .view-link { font-size: 13px; font-weight: 700; color: var(--primary, #1a73e8); }
+    .badge { padding: 3px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; }
+    .badge-success { background: rgba(0,200,83,0.12); color: #00c853; }
+    .badge-warning { background: rgba(255,152,0,0.12); color: #ff9800; }
+    .badge-danger { background: rgba(244,67,54,0.12); color: #f44336; }
+    .badge-info { background: rgba(26,115,232,0.12); color: #1a73e8; }
+    .empty-state { text-align: center; padding: 80px 20px; }
+    .empty-icon { font-size: 56px; margin-bottom: 16px; }
+    .empty-state h3 { color: var(--text-primary); margin-bottom: 8px; }
+    .empty-state p { color: var(--text-secondary); }
+    .shimmer-card { border-radius: 16px; background: linear-gradient(90deg, var(--bg-card,#f0f0f0) 25%, rgba(0,0,0,0.06) 50%, var(--bg-card,#f0f0f0) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
+    .shimmer-list { display: flex; flex-direction: column; gap: 16px; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    @media (max-width: 768px) { .card-meta { flex-direction: column; gap: 4px; } }
+  `],
+})
+export class HistoriqueComponent implements OnInit {
+  private router = inject(Router);
+  private api = inject(ApiService);
+  private notify = inject(NotificationService);
+
+  loading = signal(true);
+  reservations = signal<Reservation[]>([]);
+  activeTab = signal<string>('tous');
+
+  tabs = [
+    { id: 'tous', label: 'Tous' },
+    { id: 'avenir', label: 'À venir' },
+    { id: 'passes', label: 'Passés' },
+  ];
+
+  filtered = computed(() => {
+    const now = new Date();
+    const list = this.reservations();
+    if (this.activeTab() === 'avenir') return list.filter(r => new Date(r.trajet.dateDepart) >= now);
+    if (this.activeTab() === 'passes') return list.filter(r => new Date(r.trajet.dateDepart) < now);
+    return list;
+  });
+
+  ngOnInit(): void {
+    this.api.get<Reservation[]>('/reservations/historique').subscribe({
+      next: (data) => { this.reservations.set(data || []); this.loading.set(false); },
+      error: () => { this.notify.error('Erreur de chargement'); this.loading.set(false); },
+    });
+  }
+
+  viewBillet(billetId?: number): void {
+    if (billetId) this.router.navigate(['/passager/billet', billetId]);
+  }
+
+  getStatusClass(s: string): string {
+    if (s === 'CONFIRMEE') return 'badge-success';
+    if (s === 'EN_ATTENTE') return 'badge-warning';
+    if (s === 'ANNULEE') return 'badge-danger';
+    return 'badge-info';
+  }
+
+  getDotClass(s: string): string {
+    if (s === 'CONFIRMEE') return 'dot-confirmed';
+    if (s === 'EN_ATTENTE') return 'dot-pending';
+    return 'dot-cancelled';
+  }
+
+  getStatusLabel(s: string): string {
+    const map: Record<string, string> = { CONFIRMEE: 'Confirmée', EN_ATTENTE: 'En attente', ANNULEE: 'Annulée', PAYEE: 'Payée' };
+    return map[s] || s;
+  }
+}

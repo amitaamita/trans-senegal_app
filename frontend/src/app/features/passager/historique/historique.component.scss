@@ -1,0 +1,47 @@
+.filter-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+
+.timeline-card {
+  padding: 16px 20px;
+  transition: var(--transition);
+}
+
+.timeline-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+
+  strong {
+    font-size: 15px;
+    color: var(--text-primary);
+  }
+}
+
+.timeline-card-body {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.detail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+
+  .material-icons {
+    font-size: 16px;
+    color: var(--text-muted);
+  }
+}
+
+.timeline-card:hover {
+  transform: translateX(4px);
+  box-shadow: var(--shadow);
+}

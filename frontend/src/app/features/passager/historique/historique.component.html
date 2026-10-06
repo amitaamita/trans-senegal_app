@@ -1,0 +1,37 @@
+<div class="page-content">
+  <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+    <h1>Historique</h1>
+    <p>Vos réservations passées et à venir</p>
+  </div>
+
+  <div class="filter-bar stagger-2 animate-fade-in-up" style="opacity:0">
+    <button class="btn btn-sm" [class.btn-primary]="filterStatus() === 'all'" [class.btn-ghost]="filterStatus() !== 'all'" (click)="filterStatus.set('all')">Tous</button>
+    <button class="btn btn-sm" [class.btn-primary]="filterStatus() === 'CONFIRMEE'" [class.btn-ghost]="filterStatus() !== 'CONFIRMEE'" (click)="filterStatus.set('CONFIRMEE')">Confirmés</button>
+    <button class="btn btn-sm" [class.btn-primary]="filterStatus() === 'EN_ATTENTE'" [class.btn-ghost]="filterStatus() !== 'EN_ATTENTE'" (click)="filterStatus.set('EN_ATTENTE')">En attente</button>
+    <button class="btn btn-sm" [class.btn-primary]="filterStatus() === 'ANNULEE'" [class.btn-ghost]="filterStatus() !== 'ANNULEE'" (click)="filterStatus.set('ANNULEE')">Annulés</button>
+  </div>
+
+  <app-loading *ngIf="loading()" type="table" [count]="4"></app-loading>
+
+  <div class="timeline" *ngIf="!loading() && filtered().length > 0">
+    <div class="timeline-item" *ngFor="let r of filtered(); let i = index" [style.animationDelay]="i * 60 + 'ms'">
+      <div class="timeline-card premium-card-flat" (click)="viewBillet(r.billetId)" style="cursor:pointer">
+        <div class="timeline-card-header">
+          <strong>{{ r.villeDepart }} → {{ r.villeArrivee }}</strong>
+          <span class="badge" [class]="getStatutClass(r.statut)">{{ r.statut }}</span>
+        </div>
+        <div class="timeline-card-body">
+          <div class="detail"><span class="material-icons">calendar_today</span> {{ formatDate(r.dateDepart) }}</div>
+          <div class="detail"><span class="material-icons">payments</span> {{ r.prix | number:'fr-FR' }} FCFA</div>
+          <div class="detail"><span class="material-icons">tag</span> {{ r.code }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="empty-state" *ngIf="!loading() && filtered().length === 0">
+    <div class="empty-icon"><span class="material-icons">history</span></div>
+    <h3>Aucune réservation</h3>
+    <p>Vos réservations apparaîtront ici</p>
+  </div>
+</div>

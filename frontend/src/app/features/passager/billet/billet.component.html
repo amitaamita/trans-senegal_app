@@ -1,0 +1,19 @@
+<div class="page-content">
+  <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+    <h1>Mon Billet</h1>
+    <p>Présentez ce billet lors de votre voyage</p>
+  </div>
+
+  <app-loading *ngIf="loading()" type="spinner"></app-loading>
+
+  <div *ngIf="!loading() && billet()" class="billet-actions">
+    <button class="btn btn-primary" (click)="print()">
+      <span class="material-icons">print</span>
+      Imprimer
+    </button>
+  </div>
+
+  <div class="billet-wrapper" *ngIf="!loading() && billet()">
+    <app-billet-card [billet]="billet()!"></app-billet-card>
+  </div>
+</div>
