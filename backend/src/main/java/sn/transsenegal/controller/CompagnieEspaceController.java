@@ -56,11 +56,6 @@ public class CompagnieEspaceController {
                 .filter(r -> r.getStatut() == StatutReservation.CONFIRMEE)
                 .toList();
 
-        BigDecimal revenus = BigDecimal.ZERO;
-        for (Reservation r : confirmees) {
-            if (r.getMontantTotal() != null) revenus = revenus.add(r.getMontantTotal());
-        }
-
         // Six derniers mois, du plus ancien au plus récent
         List<Map<String, Object>> parMois = new ArrayList<>();
         java.time.YearMonth courant = java.time.YearMonth.now();
@@ -75,9 +70,12 @@ public class CompagnieEspaceController {
             parMois.add(m);
         }
 
+        // Revenus = paiements réellement effectués, même source que le tableau de bord admin
+        BigDecimal revenus = BigDecimal.ZERO;
         long wave = 0, orange = 0;
         for (Transaction t : transactionRepository.findByReservation_Trajet_CompagnieId(c.getId())) {
             if (t.getStatut() != StatutTransaction.EFFECTUEE) continue;
+            if (t.getMontant() != null) revenus = revenus.add(t.getMontant());
             if (t.getMoyenPaiement() == MoyenPaiement.WAVE) wave++;
             else if (t.getMoyenPaiement() == MoyenPaiement.ORANGE_MONEY) orange++;
         }
@@ -556,7 +554,10 @@ public class CompagnieEspaceController {
     @GetMapping("/reservations")
     public ResponseEntity<List<Map<String, Object>>> getReservations() {
         Compagnie c = getCurrentCompagnie();
-        List<Reservation> reservations = reservationRepository.findByTrajet_Compagnie_Id(c.getId());
+        // Seules les réservations confirmées (payées) sont listées, comme sur le tableau de bord
+        List<Reservation> reservations = reservationRepository.findByTrajet_Compagnie_Id(c.getId()).stream()
+                .filter(r -> r.getStatut() == StatutReservation.CONFIRMEE)
+                .toList();
         List<Map<String, Object>> result = new ArrayList<>();
         for (Reservation r : reservations) {
             Map<String, Object> map = new LinkedHashMap<>();
@@ -590,15 +591,10 @@ public class CompagnieEspaceController {
     }
 
     private Optional<Trajet> trajetPourAfficherSurVehicule(Long vehiculeId) {
-        List<Trajet> trajets = trajetRepository.findByVehicule_IdOrderByDateDepartAsc(vehiculeId);
-        Optional<Trajet> trajetActuel = trajets.stream()
+        // Seul le chauffeur d'un trajet en cours ou à venir est affiché : un trajet terminé libère le chauffeur
+        return trajetRepository.findByVehicule_IdOrderByDateDepartAsc(vehiculeId).stream()
                 .filter(trajet -> trajet.getChauffeur() != null)
                 .filter(trajetDisponibiliteService::estNonTermine)
                 .findFirst();
-        if (trajetActuel.isPresent()) return trajetActuel;
-        return trajets.stream()
-                .filter(trajet -> trajet.getChauffeur() != null)
-                .max(Comparator.comparing(Trajet::getDateDepart,
-                        Comparator.nullsLast(Comparator.naturalOrder())));
     }
 }

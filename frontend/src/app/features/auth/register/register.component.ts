@@ -23,18 +23,6 @@ import { NotificationService } from '../../../core/services/notification.service
       <div class="auth-right">
         <div class="auth-form-container animate-fade-in-up">
           <h2>Inscription</h2>
-          <p class="auth-subtitle">Choisissez votre profil</p>
-          <div class="role-selector stagger-1 animate-fade-in-up">
-            <div class="role-card" [class.active]="form.get('role')?.value === 'PASSAGER'" (click)="setRole('PASSAGER')">
-              <span class="material-icons">person</span><span>Passager</span>
-            </div>
-            <div class="role-card" [class.active]="form.get('role')?.value === 'CHAUFFEUR'" (click)="setRole('CHAUFFEUR')">
-              <span class="material-icons">drive_eta</span><span>Chauffeur</span>
-            </div>
-            <div class="role-card" [class.active]="form.get('role')?.value === 'COMPAGNIE'" (click)="setRole('COMPAGNIE')">
-              <span class="material-icons">business</span><span>Compagnie</span>
-            </div>
-          </div>
           <form [formGroup]="form" (ngSubmit)="onSubmit()">
             <div class="form-row">
               <div class="form-group stagger-2 animate-fade-in-up">
@@ -95,18 +83,7 @@ import { NotificationService } from '../../../core/services/notification.service
     .auth-left p { color: rgba(255,255,255,0.7); font-size: 1rem; line-height: 1.6; }
     .auth-right { flex: 1; display: flex; align-items: center; justify-content: center; background: var(--bg-primary); padding: 40px; overflow-y: auto; }
     .auth-form-container { width: 100%; max-width: 460px; opacity: 0; }
-    .auth-form-container h2 { font-family: var(--font-display); font-size: 1.75rem; font-weight: 700; margin-bottom: 4px; }
-    .auth-subtitle { color: var(--text-secondary); margin-bottom: 24px; }
-    .role-selector { display: flex; gap: 12px; margin-bottom: 24px; }
-    .role-card {
-      flex: 1; padding: 16px 12px; border: 2px solid var(--border); border-radius: var(--radius-sm);
-      text-align: center; cursor: pointer; transition: var(--transition);
-      background: var(--bg-card); opacity: 0;
-    }
-    .role-card:hover { border-color: var(--primary); }
-    .role-card.active { border-color: var(--primary); background: var(--primary-light); }
-    .role-card .material-icons { font-size: 28px; color: var(--primary); display: block; margin-bottom: 6px; }
-    .role-card span:last-child { font-size: 0.813rem; font-weight: 600; color: var(--text-primary); }
+    .auth-form-container h2 { font-family: var(--font-display); font-size: 1.75rem; font-weight: 700; margin-bottom: 24px; }
     .form-row { display: flex; gap: 12px; }
     .form-row .form-group { flex: 1; }
     .auth-error {
@@ -124,7 +101,6 @@ import { NotificationService } from '../../../core/services/notification.service
       .auth-left h1 { font-size: 1.75rem; }
     }
     @media (max-width: 480px) {
-      .role-selector { flex-direction: column; }
       .form-row { flex-direction: column; gap: 0; }
     }
   `]
@@ -150,7 +126,6 @@ export class RegisterComponent {
     });
   }
 
-  setRole(role: string): void { this.form.patchValue({ role }); }
 
   onSubmit(): void {
     if (this.form.invalid) return;

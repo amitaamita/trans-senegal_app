@@ -57,13 +57,13 @@ interface TrajetOption { id: number; label: string; }
             <tbody>
               <tr *ngFor="let r of filtered(); let i = index"
                   [class]="'stagger-' + ((i % 4) + 2) + ' animate-fade-in-up'" style="opacity:0">
-                <td data-label="Code"><strong>{{ r.code }}</strong></td>
+                <td data-label="Code" class="nowrap"><strong>{{ r.code }}</strong></td>
                 <td data-label="Passager">{{ r.passager }}</td>
                 <td data-label="Téléphone">{{ r.telephone }}</td>
                 <td data-label="Trajet">{{ r.trajet }}</td>
                 <td data-label="Départ du trajet">{{ formatDepartTrajet(r.dateDepartTrajet, r.heureDepartTrajet) }}</td>
                 <td data-label="Place">{{ r.place }}</td>
-                <td data-label="Montant">{{ formatMontant(r.montant) }}</td>
+                <td data-label="Montant" class="nowrap">{{ formatMontant(r.montant) }}</td>
                 <td data-label="Date et heure d'achat">{{ r.dateCreation | date:'dd/MM/yyyy à HH:mm' }}</td>
                 <td data-label="Statut"><span class="badge" [ngClass]="getStatutClass(r.statut)">{{ getStatutLabel(r.statut) }}</span></td>
               </tr>
@@ -86,8 +86,9 @@ interface TrajetOption { id: number; label: string; }
     .table-card { padding: 0; overflow: hidden; }
     .table-wrap { overflow-x: auto; }
     .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    .data-table th { text-align: left; padding: 14px 10px; white-space: nowrap; color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.3px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-secondary, #f8f8f8); }
-    .data-table td { padding: 14px 10px; white-space: nowrap; color: var(--text-primary); border-bottom: 1px solid var(--border-light, #e8eaed); }
+    .data-table th { text-align: left; padding: 14px 10px; color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.3px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-secondary, #f8f8f8); }
+    .data-table td { padding: 14px 10px; color: var(--text-primary); border-bottom: 1px solid var(--border-light, #e8eaed); }
+    .data-table td.nowrap, .badge { white-space: nowrap; }
     .data-table tr:hover td { background: var(--primary-light); }
     .badge { padding: 3px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; }
     .badge-success { background: rgba(0,200,83,0.12); color: var(--success); }
