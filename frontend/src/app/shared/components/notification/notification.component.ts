@@ -43,7 +43,7 @@ export class NotificationComponent implements OnInit {
   }
 
   dismiss(id: number): void {
-    this.ns.toasts$.subscribe(t => this.toasts = t);
+    this.ns.dismiss(id);
   }
 }
 

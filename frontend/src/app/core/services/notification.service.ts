@@ -18,7 +18,13 @@ export class NotificationService {
 	warning(message: string): void { this.add('warning', message); }
 	info(message: string): void { this.add('info', message); }
 
-	private add(type: Toast['type'], message: string): void {
-		this.toastSubject.next([...this.toastSubject.value, { id: ++this.nextId, type, message }]);
+	dismiss(id: number): void {
+		this.toastSubject.next(this.toastSubject.value.filter(t => t.id !== id));
+	}
+
+	private add(type: Toast['type'], message: string, duration = 4000): void {
+		const id = ++this.nextId;
+		this.toastSubject.next([...this.toastSubject.value, { id, type, message }]);
+		setTimeout(() => this.dismiss(id), duration);
 	}
 }
