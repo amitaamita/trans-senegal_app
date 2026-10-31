@@ -162,6 +162,8 @@ CREATE TABLE reservations (
     id BIGSERIAL PRIMARY KEY,
     code VARCHAR(20) UNIQUE,
     date_reservation TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    statut_reservation VARCHAR(20) NOT NULL DEFAULT 'CONFIRMEE',
+    date_expiration TIMESTAMP,
     montant_total DECIMAL(10,2),
     passager_id BIGINT REFERENCES passagers(id),
     trajet_id BIGINT REFERENCES trajets(id),
@@ -169,6 +171,7 @@ CREATE TABLE reservations (
 );
 CREATE INDEX idx_reservations_passager ON reservations(passager_id);
 CREATE INDEX idx_reservations_trajet ON reservations(trajet_id);
+CREATE INDEX idx_reservations_expiration ON reservations(statut_reservation, date_expiration);
 
 -- ==============================================
 -- TABLE BILLETS
