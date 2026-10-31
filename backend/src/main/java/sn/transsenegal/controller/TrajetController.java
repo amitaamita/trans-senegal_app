@@ -39,4 +39,19 @@ public class TrajetController {
     public ResponseEntity<List<Trajet>> getAllTrajets() {
         return ResponseEntity.ok(trajetService.getAllTrajets());
     }
+
+    @GetMapping(params = "statut")
+    public ResponseEntity<List<Trajet>> getTrajetsByStatut(@RequestParam String statut) {
+        try {
+            sn.transsenegal.enums.StatutTrajet statutEnum = sn.transsenegal.enums.StatutTrajet.valueOf(statut);
+            return ResponseEntity.ok(trajetService.getTrajetsByStatut(statutEnum));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    @GetMapping("/actifs")
+    public ResponseEntity<List<Map<String, Object>>> getActiveBuses() {
+        return ResponseEntity.ok(trajetService.getActiveBusesWithPositions());
+    }
 }

@@ -1,6 +1,7 @@
 package sn.transsenegal.entity;
 
 import jakarta.persistence.*;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 import sn.transsenegal.enums.Role;
 
@@ -37,6 +38,7 @@ public class Utilisateur {
     @Column(length = 300)
     private String adresse;
 
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(name = "mot_de_passe", nullable = false, length = 255)
     private String motDePasse;
 

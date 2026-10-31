@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import sn.transsenegal.dto.AuthRequest;
 import sn.transsenegal.dto.AuthResponse;
 import sn.transsenegal.dto.InscriptionRequest;
+import sn.transsenegal.dto.ProfilRequest;
 import sn.transsenegal.entity.Utilisateur;
 import sn.transsenegal.service.AuthService;
 
@@ -34,5 +35,10 @@ public class AuthController {
     public ResponseEntity<Utilisateur> getCurrentUser() {
         Utilisateur utilisateur = authService.getCurrentUser();
         return ResponseEntity.ok(utilisateur);
+    }
+
+    @PutMapping("/me")
+    public ResponseEntity<AuthResponse> updateProfil(@Valid @RequestBody ProfilRequest request) {
+        return ResponseEntity.ok(authService.updateProfil(request));
     }
 }

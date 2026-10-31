@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.*;
+import sn.transsenegal.enums.StatutReservation;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -27,6 +28,14 @@ public class Reservation {
 
     @Column(name = "date_reservation", nullable = false)
     private LocalDateTime dateReservation;
+
+        @Enumerated(EnumType.STRING)
+        @Column(name = "statut_reservation", nullable = false, length = 20,
+            columnDefinition = "varchar(20) default 'CONFIRMEE'")
+        private StatutReservation statut = StatutReservation.EN_ATTENTE;
+
+        @Column(name = "date_expiration")
+        private LocalDateTime dateExpiration;
 
     @Column(name = "montant_total", nullable = false, precision = 10, scale = 2)
     private BigDecimal montantTotal;

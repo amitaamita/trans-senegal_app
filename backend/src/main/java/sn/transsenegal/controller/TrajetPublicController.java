@@ -5,10 +5,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import sn.transsenegal.entity.Trajet;
 import sn.transsenegal.enums.StatutTrajet;
+import sn.transsenegal.enums.StatutReservation;
+import sn.transsenegal.repository.ReservationRepository;
 import sn.transsenegal.repository.TrajetRepository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @RestController
@@ -18,6 +22,7 @@ import java.util.*;
 public class TrajetPublicController {
 
     private final TrajetRepository trajetRepository;
+    private final ReservationRepository reservationRepository;
 
     @GetMapping("/disponibles")
     public ResponseEntity<List<Map<String, Object>>> getTrajetsDisponibles() {
@@ -97,9 +102,19 @@ public class TrajetPublicController {
         map.put("villeDepart", t.getGareDepart() != null ? t.getGareDepart().getVille() : "");
         map.put("villeArrivee", t.getGareArrivee() != null ? t.getGareArrivee().getVille() : "");
         map.put("dateDepart", t.getDateDepart() != null ? t.getDateDepart().toString() : "");
+        LocalTime heureDepart = t.getDateDepart() != null
+            ? t.getDateDepart().toLocalTime()
+            : t.getHeureDepart();
+        map.put("heureDepart", heureDepart != null
+            ? heureDepart.format(DateTimeFormatter.ofPattern("HH:mm")) : "");
         map.put("prix", t.getPrix());
         map.put("statut", t.getStatut() != null ? t.getStatut().name() : "");
         map.put("nbPlacesTotal", t.getNbPlacesTotal());
+        long reservations = reservationRepository.countActiveByTrajetId(t.getId(),
+            StatutReservation.CONFIRMEE, StatutReservation.EN_ATTENTE, LocalDateTime.now());
+        map.put("nbPlacesDisponible", Math.max(0L, (t.getNbPlacesTotal() != null ? t.getNbPlacesTotal() : 0) - reservations));
+        map.put("typeVehicule", t.getVehicule() != null && t.getVehicule().getType() != null
+            ? t.getVehicule().getType().name() : "");
         if (t.getCompagnie() != null) {
             map.put("nomCompagnie", t.getCompagnie().getNomCompagnie());
         }

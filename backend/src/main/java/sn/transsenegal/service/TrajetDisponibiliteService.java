@@ -2,6 +2,7 @@ package sn.transsenegal.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 import sn.transsenegal.entity.Chauffeur;
 import sn.transsenegal.entity.Trajet;
@@ -66,7 +67,7 @@ public class TrajetDisponibiliteService {
         if (trajet.getStatut() == StatutTrajet.TERMINE) return false;
         Integer duree = trajet.getDureeEstimee();
         return trajet.getDateDepart() == null || duree == null || duree <= 0
-                || LocalDateTime.now().isBefore(trajet.getDateDepart().plusMinutes(duree));
+            || LocalDateTime.now().isBefore(trajet.getDateDepart().plusMinutes(duree));
     }
 
     public String statutAffectation(Trajet trajet) {
@@ -77,17 +78,37 @@ public class TrajetDisponibiliteService {
         return "Déjà affecté";
     }
 
+    @Scheduled(fixedDelay = 30_000)
+    @Transactional
+    public void actualiserStatutsAutomatiquement() {
+        trajetRepository.findByStatut(StatutTrajet.EN_COURS).forEach(this::actualiserStatut);
+        trajetRepository.findByStatut(StatutTrajet.PLANIFIE).forEach(this::actualiserStatut);
+    }
+
     @Transactional
     public void actualiserStatut(Trajet trajet) {
         if (trajet.getStatut() == StatutTrajet.TERMINE || trajet.getDateDepart() == null) return;
         LocalDateTime maintenant = LocalDateTime.now();
         Integer duree = trajet.getDureeEstimee();
         if (duree != null && duree > 0 && !maintenant.isBefore(trajet.getDateDepart().plusMinutes(duree))) {
-            trajet.setStatut(StatutTrajet.TERMINE);
-            trajetRepository.save(trajet);
+            terminerTrajet(trajet);
         } else if (trajet.getStatut() == StatutTrajet.PLANIFIE && !maintenant.isBefore(trajet.getDateDepart())) {
             trajet.setStatut(StatutTrajet.EN_COURS);
             trajetRepository.save(trajet);
         }
+    }
+
+    @Transactional
+    public void terminerTrajet(Trajet trajet) {
+        trajet.setStatut(StatutTrajet.TERMINE);
+        trajetRepository.save(trajet);
+
+        if (trajet.getChauffeur() == null) return;
+        Chauffeur chauffeur = chauffeurRepository.findByIdForUpdate(trajet.getChauffeur().getId())
+                .orElseThrow(() -> new RuntimeException("Chauffeur non trouvé"));
+        if (findAffectationChauffeur(chauffeur.getId(), trajet.getId()).isPresent()) return;
+
+        chauffeur.setDisponible(true);
+        chauffeurRepository.save(chauffeur);
     }
 }

@@ -10,7 +10,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sn.transsenegal.entity.Billet;
+import sn.transsenegal.entity.Compagnie;
 import sn.transsenegal.entity.Reservation;
+import sn.transsenegal.entity.Vehicule;
 import sn.transsenegal.enums.StatutBillet;
 import sn.transsenegal.repository.BilletRepository;
 import sn.transsenegal.repository.ReservationRepository;
@@ -109,14 +111,68 @@ public class BilletService {
         passagerData.put("prenom", reservation.getPassager().getPrenom());
         passagerData.put("email", reservation.getPassager().getEmail());
 
+        Compagnie compagnie = (reservation.getTrajet() != null) ? reservation.getTrajet().getCompagnie() : null;
+        String nomCompagnie = "";
+        String telephoneCompagnie = "";
+        String numeroAgrement = "";
+        if (compagnie != null) {
+            nomCompagnie = compagnie.getNomCompagnie() != null ? compagnie.getNomCompagnie() : (compagnie.getNom() != null ? compagnie.getNom() : "");
+            telephoneCompagnie = compagnie.getTelephone() != null ? compagnie.getTelephone() : "";
+            numeroAgrement = compagnie.getNumeroAgrement() != null ? compagnie.getNumeroAgrement() : "";
+        }
+
+        Vehicule vehicule = null;
+        if (reservation.getTrajet() != null && reservation.getTrajet().getVehicule() != null) {
+            vehicule = reservation.getTrajet().getVehicule();
+        } else if (reservation.getPlace() != null && reservation.getPlace().getVehicule() != null) {
+            vehicule = reservation.getPlace().getVehicule();
+        }
+
+        String matriculeVehicule = (vehicule != null && vehicule.getImmatriculation() != null) ? vehicule.getImmatriculation() : "";
+        String typeVehicule = (vehicule != null && vehicule.getType() != null) ? vehicule.getType().name() : "";
+        Integer nbPlacesVehicule = (vehicule != null) ? vehicule.getNbPlaces() : null;
+
         Map<String, Object> trajetData = new HashMap<>();
+        trajetData.put("id", reservation.getTrajet().getId());
         trajetData.put("code", reservation.getTrajet().getCode());
         trajetData.put("gareDepart", reservation.getTrajet().getGareDepart().getNom());
         trajetData.put("gareArrivee", reservation.getTrajet().getGareArrivee().getNom());
         trajetData.put("dateDepart", reservation.getTrajet().getDateDepart());
         trajetData.put("heureDepart", reservation.getTrajet().getHeureDepart());
         trajetData.put("prix", reservation.getTrajet().getPrix());
-        trajetData.put("compagnie", reservation.getTrajet().getCompagnie().getNomCompagnie());
+        trajetData.put("compagnie", nomCompagnie);
+        trajetData.put("compagnieTelephone", telephoneCompagnie);
+        trajetData.put("telephoneCompagnie", telephoneCompagnie);
+        trajetData.put("telephone", telephoneCompagnie);
+        trajetData.put("numeroAgrement", numeroAgrement);
+        trajetData.put("matricule", matriculeVehicule);
+        trajetData.put("immatriculation", matriculeVehicule);
+        trajetData.put("matriculeVehicule", matriculeVehicule);
+        trajetData.put("immatriculationVehicule", matriculeVehicule);
+        trajetData.put("typeVehicule", typeVehicule);
+        trajetData.put("nbPlaces", nbPlacesVehicule);
+        trajetData.put("nbPlacesVehicule", nbPlacesVehicule);
+
+        Map<String, Object> compagnieData = new HashMap<>();
+        if (compagnie != null) {
+            compagnieData.put("id", compagnie.getId());
+            compagnieData.put("nom", nomCompagnie);
+            compagnieData.put("nomCompagnie", nomCompagnie);
+            compagnieData.put("telephone", telephoneCompagnie);
+            compagnieData.put("numeroAgrement", numeroAgrement);
+            compagnieData.put("email", compagnie.getEmail() != null ? compagnie.getEmail() : "");
+        }
+
+        Map<String, Object> vehiculeData = new HashMap<>();
+        if (vehicule != null) {
+            vehiculeData.put("id", vehicule.getId());
+            vehiculeData.put("matricule", matriculeVehicule);
+            vehiculeData.put("immatriculation", matriculeVehicule);
+            vehiculeData.put("type", typeVehicule);
+            vehiculeData.put("nbPlaces", nbPlacesVehicule);
+            vehiculeData.put("marque", vehicule.getMarque());
+            vehiculeData.put("modele", vehicule.getModele());
+        }
 
         Map<String, Object> placeData = new HashMap<>();
         placeData.put("numero", reservation.getPlace().getNumero());
@@ -127,6 +183,8 @@ public class BilletService {
         billetData.put("reservation", reservationData);
         billetData.put("passager", passagerData);
         billetData.put("trajet", trajetData);
+        billetData.put("compagnie", compagnieData);
+        billetData.put("vehicule", vehiculeData);
         billetData.put("place", placeData);
 
         return billetData;

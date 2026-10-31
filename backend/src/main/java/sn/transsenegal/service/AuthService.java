@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import sn.transsenegal.dto.AuthRequest;
 import sn.transsenegal.dto.AuthResponse;
 import sn.transsenegal.dto.InscriptionRequest;
+import sn.transsenegal.dto.ProfilRequest;
 import sn.transsenegal.entity.*;
 import sn.transsenegal.enums.Role;
 import sn.transsenegal.repository.*;
@@ -33,6 +34,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtUtils jwtUtils;
+    private final ActiviteService activiteService;
 
     @Transactional
     public AuthResponse inscription(InscriptionRequest request) {
@@ -97,6 +99,9 @@ public class AuthService {
         String token = jwtUtils.generateToken(userDetails, claims);
 
         log.info("Nouvel utilisateur inscrit: {} avec le rôle {}", utilisateur.getEmail(), utilisateur.getRole());
+        activiteService.enregistrerActivite("INSCRIPTION",
+                "Nouvel utilisateur " + utilisateur.getRole().name() + " : " + utilisateur.getNom() + " " + utilisateur.getPrenom(),
+                utilisateur.getEmail(), utilisateur.getNom() + " " + utilisateur.getPrenom());
 
         return AuthResponse.builder()
                 .token(token)
@@ -104,6 +109,7 @@ public class AuthService {
                 .role(utilisateur.getRole())
                 .nom(utilisateur.getNom())
                 .prenom(utilisateur.getPrenom())
+                .nomCompagnie(resolveNomCompagnie(utilisateur))
                 .id(utilisateur.getId())
                 .build();
     }
@@ -127,6 +133,9 @@ public class AuthService {
         String token = jwtUtils.generateToken(userDetails, claims);
 
         log.info("Connexion réussie: {}", utilisateur.getEmail());
+        activiteService.enregistrerActivite("CONNEXION",
+                "Connexion de " + utilisateur.getRole().name() + " : " + utilisateur.getNom() + " " + utilisateur.getPrenom(),
+                utilisateur.getEmail(), utilisateur.getNom() + " " + utilisateur.getPrenom());
 
         return AuthResponse.builder()
                 .token(token)
@@ -134,6 +143,7 @@ public class AuthService {
                 .role(utilisateur.getRole())
                 .nom(utilisateur.getNom())
                 .prenom(utilisateur.getPrenom())
+                .nomCompagnie(resolveNomCompagnie(utilisateur))
                 .id(utilisateur.getId())
                 .build();
     }
@@ -147,5 +157,52 @@ public class AuthService {
         String email = authentication.getName();
         return utilisateurRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé"));
+    }
+
+    @Transactional
+    public AuthResponse updateProfil(ProfilRequest request) {
+        Utilisateur utilisateur = getCurrentUser();
+        String email = request.getEmail().trim();
+        String telephone = request.getTelephone() == null ? "" : request.getTelephone().trim();
+
+        if (!email.equalsIgnoreCase(utilisateur.getEmail()) && utilisateurRepository.existsByEmail(email)) {
+            throw new RuntimeException("Un compte avec cet email existe déjà");
+        }
+        if (!telephone.isEmpty() && !telephone.equals(utilisateur.getTelephone())
+                && utilisateurRepository.existsByTelephone(telephone)) {
+            throw new RuntimeException("Un compte avec ce numéro de téléphone existe déjà");
+        }
+
+        utilisateur.setNom(request.getNom().trim());
+        utilisateur.setPrenom(request.getPrenom().trim());
+        utilisateur.setEmail(email);
+        if (!telephone.isEmpty()) utilisateur.setTelephone(telephone);
+        utilisateurRepository.save(utilisateur);
+
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("role", utilisateur.getRole().name());
+        claims.put("userId", utilisateur.getId());
+        UserDetails userDetails = org.springframework.security.core.userdetails.User
+                .withUsername(utilisateur.getEmail())
+                .password(utilisateur.getMotDePasse())
+                .roles(utilisateur.getRole().name())
+                .build();
+
+        return AuthResponse.builder()
+                .token(jwtUtils.generateToken(userDetails, claims))
+                .email(utilisateur.getEmail())
+                .role(utilisateur.getRole())
+                .nom(utilisateur.getNom())
+                .prenom(utilisateur.getPrenom())
+                .nomCompagnie(resolveNomCompagnie(utilisateur))
+                .id(utilisateur.getId())
+                .build();
+    }
+
+    private String resolveNomCompagnie(Utilisateur utilisateur) {
+        if (utilisateur instanceof Compagnie c && c.getNomCompagnie() != null && !c.getNomCompagnie().isBlank()) {
+            return c.getNomCompagnie();
+        }
+        return null;
     }
 }

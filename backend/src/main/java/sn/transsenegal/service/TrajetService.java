@@ -6,15 +6,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sn.transsenegal.dto.TrajetRechercheDTO;
 import sn.transsenegal.entity.Place;
+import sn.transsenegal.entity.PositionBus;
 import sn.transsenegal.entity.Trajet;
 import sn.transsenegal.entity.Vehicule;
 import sn.transsenegal.enums.StatutPlace;
+import sn.transsenegal.enums.StatutReservation;
 import sn.transsenegal.enums.StatutTrajet;
 import sn.transsenegal.repository.PlaceRepository;
+import sn.transsenegal.repository.PositionBusRepository;
 import sn.transsenegal.repository.ReservationRepository;
 import sn.transsenegal.repository.TrajetRepository;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +32,7 @@ public class TrajetService {
     private final TrajetRepository trajetRepository;
     private final PlaceRepository placeRepository;
     private final ReservationRepository reservationRepository;
+    private final PositionBusRepository positionBusRepository;
 
     @Transactional(readOnly = true)
     public List<Trajet> rechercher(TrajetRechercheDTO dto) {
@@ -77,7 +82,8 @@ public class TrajetService {
             map.put("rangee", place.getRangee());
             map.put("colonne", place.getColonne());
             map.put("estCoteFenetre", place.getEstCoteFenetre());
-                map.put("statut", reservationRepository.existsByTrajet_IdAndPlace_Id(trajetId, place.getId())
+                map.put("statut", reservationRepository.existsActiveForSeat(trajetId, place.getId(),
+                    StatutReservation.CONFIRMEE, StatutReservation.EN_ATTENTE, LocalDateTime.now())
                     ? StatutPlace.RESERVEE.name() : StatutPlace.LIBRE.name());
             return map;
         }).collect(Collectors.toList());
@@ -102,5 +108,51 @@ public class TrajetService {
     @Transactional(readOnly = true)
     public List<Trajet> getTrajetsByStatut(StatutTrajet statut) {
         return trajetRepository.findByStatut(statut);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getActiveBusesWithPositions() {
+        List<Trajet> trajetsEnCours = trajetRepository.findByStatut(StatutTrajet.EN_COURS);
+        List<Map<String, Object>> result = new ArrayList<>();
+        
+        for (Trajet trajet : trajetsEnCours) {
+            Map<String, Object> busData = new HashMap<>();
+            busData.put("id", trajet.getId());
+            busData.put("code", trajet.getCode());
+            busData.put("villeDepart", trajet.getGareDepart() != null ? trajet.getGareDepart().getVille() : "");
+            busData.put("villeArrivee", trajet.getGareArrivee() != null ? trajet.getGareArrivee().getVille() : "");
+            
+            // Get latest position
+            List<PositionBus> positions = positionBusRepository.findTop10ByTrajetIdOrderByTimestampDesc(trajet.getId());
+            if (!positions.isEmpty()) {
+                PositionBus latestPosition = positions.get(0);
+                Map<String, Object> positionData = new HashMap<>();
+                positionData.put("latitude", latestPosition.getLatitude());
+                positionData.put("longitude", latestPosition.getLongitude());
+                positionData.put("timestamp", latestPosition.getTimestamp());
+                busData.put("dernierePosition", positionData);
+            }
+            
+            // Add chauffeur info
+            if (trajet.getChauffeur() != null) {
+                Map<String, Object> chauffeurData = new HashMap<>();
+                chauffeurData.put("id", trajet.getChauffeur().getId());
+                chauffeurData.put("nom", trajet.getChauffeur().getNom());
+                chauffeurData.put("prenom", trajet.getChauffeur().getPrenom());
+                busData.put("chauffeur", chauffeurData);
+            }
+            
+            // Add compagnie info
+            if (trajet.getCompagnie() != null) {
+                Map<String, Object> compagnieData = new HashMap<>();
+                compagnieData.put("id", trajet.getCompagnie().getId());
+                compagnieData.put("nom", trajet.getCompagnie().getNomCompagnie());
+                busData.put("compagnie", compagnieData);
+            }
+            
+            result.add(busData);
+        }
+        
+        return result;
     }
 }

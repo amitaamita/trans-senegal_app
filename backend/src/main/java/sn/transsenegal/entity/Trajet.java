@@ -79,13 +79,28 @@ public class Trajet {
     @OneToMany(mappedBy = "trajet", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     private List<PointTrajet> points = new ArrayList<>();
 
-   @PrePersist
-private void generateCode() {
-    if (this.code == null || this.code.isBlank()) {
-        this.code = "TRAJ-" + System.currentTimeMillis() % 1000000;
+    @PrePersist
+    @PreUpdate
+    private void generateCode() {
+        if (this.code == null || this.code.isBlank()) {
+            this.code = "TRAJ-" + System.currentTimeMillis() % 1000000;
+        }
+        if (this.dateDepart != null) {
+            this.heureDepart = this.dateDepart.toLocalTime();
+        }
     }
-    if (this.heureDepart == null && this.dateDepart != null) {
-        this.heureDepart = this.dateDepart.toLocalTime();
+
+    public void setDateDepart(LocalDateTime dateDepart) {
+        this.dateDepart = dateDepart;
+        if (dateDepart != null) {
+            this.heureDepart = dateDepart.toLocalTime();
+        }
     }
-}
+
+    public LocalTime getHeureDepart() {
+        if (this.dateDepart != null) {
+            return this.dateDepart.toLocalTime();
+        }
+        return this.heureDepart;
+    }
 }

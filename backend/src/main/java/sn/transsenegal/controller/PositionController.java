@@ -28,4 +28,9 @@ public class PositionController {
         List<PositionBus> positions = positionService.getPositionsByTrajet(trajetId);
         return ResponseEntity.ok(positions);
     }
+
+    @GetMapping("/actives")
+    public ResponseEntity<List<java.util.Map<String, Object>>> getPositionsActives() {
+        return ResponseEntity.ok(positionService.getPositionsActives());
+    }
 }

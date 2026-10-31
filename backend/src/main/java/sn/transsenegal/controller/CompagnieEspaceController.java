@@ -8,6 +8,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import sn.transsenegal.entity.*;
 import sn.transsenegal.enums.StatutTrajet;
+import sn.transsenegal.enums.MoyenPaiement;
+import sn.transsenegal.enums.StatutTransaction;
+import sn.transsenegal.enums.StatutReservation;
 import sn.transsenegal.enums.TypeVehicule;
 import sn.transsenegal.repository.*;
 import sn.transsenegal.service.AuthService;
@@ -31,6 +34,7 @@ public class CompagnieEspaceController {
     private final ChauffeurRepository chauffeurRepository;
     private final GareRepository gareRepository;
     private final ReservationRepository reservationRepository;
+    private final TransactionRepository transactionRepository;
     private final PlaceRepository placeRepository;
     private final TrajetDisponibiliteService trajetDisponibiliteService;
     private final PasswordEncoder passwordEncoder;
@@ -48,11 +52,46 @@ public class CompagnieEspaceController {
     @GetMapping("/dashboard")
     public ResponseEntity<?> dashboard() {
         Compagnie c = getCurrentCompagnie();
-        long totalTrajets = trajetRepository.count();
+        List<Reservation> confirmees = reservationRepository.findByTrajet_Compagnie_Id(c.getId()).stream()
+                .filter(r -> r.getStatut() == StatutReservation.CONFIRMEE)
+                .toList();
+
+        BigDecimal revenus = BigDecimal.ZERO;
+        for (Reservation r : confirmees) {
+            if (r.getMontantTotal() != null) revenus = revenus.add(r.getMontantTotal());
+        }
+
+        // Six derniers mois, du plus ancien au plus récent
+        List<Map<String, Object>> parMois = new ArrayList<>();
+        java.time.YearMonth courant = java.time.YearMonth.now();
+        for (int i = 5; i >= 0; i--) {
+            java.time.YearMonth ym = courant.minusMonths(i);
+            long nb = confirmees.stream()
+                    .filter(r -> r.getDateReservation() != null && java.time.YearMonth.from(r.getDateReservation()).equals(ym))
+                    .count();
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("label", ym.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, Locale.FRENCH));
+            m.put("value", nb);
+            parMois.add(m);
+        }
+
+        long wave = 0, orange = 0;
+        for (Transaction t : transactionRepository.findByReservation_Trajet_CompagnieId(c.getId())) {
+            if (t.getStatut() != StatutTransaction.EFFECTUEE) continue;
+            if (t.getMoyenPaiement() == MoyenPaiement.WAVE) wave++;
+            else if (t.getMoyenPaiement() == MoyenPaiement.ORANGE_MONEY) orange++;
+        }
+
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("nomCompagnie", c.getNomCompagnie());
         result.put("email", c.getEmail());
-        result.put("totalTrajets", totalTrajets);
+        result.put("totalTrajets", trajetRepository.findByCompagnie_Id(c.getId()).size());
+        result.put("totalReservations", confirmees.size());
+        result.put("revenus", revenus);
+        result.put("vehiculesActifs", vehiculeRepository.findByCompagnie_Id(c.getId()).size());
+        result.put("reservationsParMois", parMois);
+        result.put("paiementWave", wave);
+        result.put("paiementOrangeMoney", orange);
         return ResponseEntity.ok(result);
     }
 
@@ -101,7 +140,8 @@ public class CompagnieEspaceController {
                 map.put("vehicule", v);
 
                 Set<Long> reservedPlaceIds = new HashSet<>();
-                for (Reservation reservation : reservationRepository.findByTrajetId(t.getId())) {
+                for (Reservation reservation : reservationRepository.findActiveByTrajetId(t.getId(),
+                    StatutReservation.CONFIRMEE, StatutReservation.EN_ATTENTE, LocalDateTime.now())) {
                     if (reservation.getPlace() != null) reservedPlaceIds.add(reservation.getPlace().getId());
                 }
                 ensurePlacesForVehicule(t.getVehicule());
@@ -144,7 +184,7 @@ public class CompagnieEspaceController {
     private String getStatutAffiche(Trajet trajet) {
         if (trajet.getDateDepart() != null
                 && trajet.getDateDepart().isBefore(LocalDateTime.now())
-                && trajet.getStatut() == StatutTrajet.PLANIFIE) {
+            && trajet.getStatut() == StatutTrajet.PLANIFIE) {
             return StatutTrajet.TERMINE.name();
         }
         return trajet.getStatut() != null ? trajet.getStatut().name() : "PLANIFIE";
@@ -168,7 +208,9 @@ public class CompagnieEspaceController {
         if (body.get("dateDepart") == null || body.get("dateDepart").toString().isBlank()) {
             throw new RuntimeException("La date de départ est obligatoire");
         }
-        t.setDateDepart(LocalDateTime.parse(body.get("dateDepart").toString()));
+        LocalDateTime dateDepart = LocalDateTime.parse(body.get("dateDepart").toString());
+        t.setDateDepart(dateDepart);
+        t.setHeureDepart(dateDepart.toLocalTime());
         if (body.get("dureeEstimee") == null || body.get("dureeEstimee").toString().isBlank()) {
             throw new RuntimeException("La durée estimée du trajet est obligatoire");
         }
@@ -240,7 +282,9 @@ public class CompagnieEspaceController {
             t.setGareArrivee(gare);
         }
         if (body.containsKey("dateDepart") && body.get("dateDepart") != null && !body.get("dateDepart").toString().isEmpty()) {
-            t.setDateDepart(LocalDateTime.parse(body.get("dateDepart").toString()));
+            LocalDateTime dateDepart = LocalDateTime.parse(body.get("dateDepart").toString());
+            t.setDateDepart(dateDepart);
+            t.setHeureDepart(dateDepart.toLocalTime());
         }
         if (body.containsKey("dureeEstimee") && body.get("dureeEstimee") != null) {
             int dureeEstimee = Integer.parseInt(body.get("dureeEstimee").toString());
@@ -521,6 +565,7 @@ public class CompagnieEspaceController {
             map.put("statut", "CONFIRMEE");
             if (r.getPassager() != null) {
                 map.put("passager", r.getPassager().getNom() + " " + r.getPassager().getPrenom());
+                map.put("telephone", r.getPassager().getTelephone());
             }
             if (r.getTrajet() != null) {
                 map.put("trajetId", r.getTrajet().getId());
@@ -528,6 +573,8 @@ public class CompagnieEspaceController {
                 String depart = r.getTrajet().getGareDepart().getVille();
                 String arrivee = r.getTrajet().getGareArrivee().getVille();
                 map.put("trajet", depart + " → " + arrivee);
+                map.put("dateDepart", r.getTrajet().getDateDepart());
+                map.put("heureDepart", r.getTrajet().getHeureDepart());
                 map.put("prix", r.getTrajet().getPrix());
             }
             map.put("montant", r.getMontantTotal() != null ? r.getMontantTotal() : r.getTrajet().getPrix());

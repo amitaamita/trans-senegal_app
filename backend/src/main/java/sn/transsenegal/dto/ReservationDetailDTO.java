@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import sn.transsenegal.enums.StatutReservation;
 
 import java.time.LocalDateTime;
 
@@ -14,7 +15,9 @@ import java.time.LocalDateTime;
 public class ReservationDetailDTO {
     private Long id;
     private String code;
+    private StatutReservation statut;
     private LocalDateTime dateReservation;
+    private LocalDateTime dateExpiration;
     private Double montantTotal;
     private TrajetSimpleDTO trajet;
     private PlaceSimpleDTO place;
@@ -32,6 +35,21 @@ public class ReservationDetailDTO {
         private GareSimpleDTO gareDepart;
         private GareSimpleDTO gareArrivee;
         private CompagnieSimpleDTO compagnie;
+        private VehiculeSimpleDTO vehicule;
+    }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class VehiculeSimpleDTO {
+        private Long id;
+        private String immatriculation;
+        private String matricule;
+        private String type;
+        private Integer nbPlaces;
+        private String marque;
+        private String modele;
     }
 
     @Getter
@@ -51,6 +69,8 @@ public class ReservationDetailDTO {
     public static class CompagnieSimpleDTO {
         private Long id;
         private String nomCompagnie;
+        private String telephone;
+        private String numeroAgrement;
     }
 
     @Getter

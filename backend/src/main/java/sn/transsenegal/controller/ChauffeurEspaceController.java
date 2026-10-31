@@ -9,6 +9,8 @@ import sn.transsenegal.entity.Chauffeur;
 import sn.transsenegal.entity.Trajet;
 import sn.transsenegal.repository.ChauffeurRepository;
 import sn.transsenegal.repository.TrajetRepository;
+import sn.transsenegal.service.PositionService;
+import sn.transsenegal.service.TrajetDisponibiliteService;
 
 import java.util.*;
 
@@ -20,6 +22,8 @@ public class ChauffeurEspaceController {
 
     private final ChauffeurRepository chauffeurRepository;
     private final TrajetRepository trajetRepository;
+    private final PositionService positionService;
+    private final TrajetDisponibiliteService trajetDisponibiliteService;
 
     @GetMapping("/mes-trajets")
     public ResponseEntity<List<Map<String, Object>>> getMesTrajets(Authentication authentication) {
@@ -68,7 +72,8 @@ public class ChauffeurEspaceController {
         if ("EN_COURS".equals(nouveauStatut)) {
             t.setStatut(sn.transsenegal.enums.StatutTrajet.EN_COURS);
         } else if ("TERMINE".equals(nouveauStatut)) {
-            t.setStatut(sn.transsenegal.enums.StatutTrajet.TERMINE);
+            trajetDisponibiliteService.terminerTrajet(t);
+            positionService.signalerArret(id);
         }
         trajetRepository.save(t);
 

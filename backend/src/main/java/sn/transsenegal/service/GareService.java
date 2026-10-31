@@ -38,6 +38,23 @@ public class GareService {
         return gareRepository.findByNomContainingIgnoreCase(nom);
     }
 
+    private void normalizeCoordonnees(Gare gare, Double lat, Double lng) {
+        if (lat != null) {
+            // Au Sénégal, la latitude est comprise entre ~12°N et ~17°N (positive)
+            if (lat < 0 && Math.abs(lat) >= 11 && Math.abs(lat) <= 18) {
+                lat = Math.abs(lat);
+            }
+            gare.setLatitude(lat);
+        }
+        if (lng != null) {
+            // Au Sénégal, la longitude est comprise entre ~-18°W et ~-11°W (négative)
+            if (lng > 0 && lng >= 11 && lng <= 18) {
+                lng = -Math.abs(lng);
+            }
+            gare.setLongitude(lng);
+        }
+    }
+
     @Transactional
     public Gare createGare(GareDTO dto) {
         if (gareRepository.findByNomAndVille(dto.getNom(), dto.getVille()).isPresent()) {
@@ -48,8 +65,7 @@ public class GareService {
         gare.setNom(dto.getNom());
         gare.setVille(dto.getVille());
         gare.setAdresse(dto.getAdresse());
-        gare.setLatitude(dto.getLatitude());
-        gare.setLongitude(dto.getLongitude());
+        normalizeCoordonnees(gare, dto.getLatitude(), dto.getLongitude());
 
         gare = gareRepository.save(gare);
         log.info("Gare créée: {} à {}", gare.getNom(), gare.getVille());
@@ -62,8 +78,7 @@ public class GareService {
         gare.setNom(dto.getNom());
         gare.setVille(dto.getVille());
         gare.setAdresse(dto.getAdresse());
-        gare.setLatitude(dto.getLatitude());
-        gare.setLongitude(dto.getLongitude());
+        normalizeCoordonnees(gare, dto.getLatitude(), dto.getLongitude());
 
         gare = gareRepository.save(gare);
         log.info("Gare mise à jour: {}", gare.getNom());

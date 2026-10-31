@@ -5,6 +5,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.context.annotation.Bean;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import sn.transsenegal.entity.Administrateur;
@@ -14,6 +15,7 @@ import sn.transsenegal.repository.UtilisateurRepository;
 import java.time.LocalDateTime;
 
 @SpringBootApplication
+@EnableScheduling
 @EntityScan(basePackages = "sn.transsenegal.entity")
 @EnableJpaRepositories(basePackages = "sn.transsenegal.repository")
 public class TransSenegalApplication {
@@ -26,6 +28,12 @@ public class TransSenegalApplication {
     CommandLineRunner initAdmin(UtilisateurRepository utilisateurRepository, PasswordEncoder passwordEncoder) {
         return args -> {
             String email = "admin@transsenegal.sn";
+            utilisateurRepository.findByEmail(email).ifPresent(existing -> {
+                if (!Boolean.TRUE.equals(existing.getActif())) {
+                    existing.setActif(true);
+                    utilisateurRepository.save(existing);
+                }
+            });
             if (utilisateurRepository.findByEmail(email).isEmpty()) {
                 Administrateur admin = new Administrateur();
                 admin.setEmail(email);

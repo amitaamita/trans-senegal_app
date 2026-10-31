@@ -8,6 +8,7 @@ import sn.transsenegal.entity.Reservation;
 import sn.transsenegal.entity.Transaction;
 import sn.transsenegal.enums.MoyenPaiement;
 import sn.transsenegal.enums.StatutPlace;
+import sn.transsenegal.enums.StatutReservation;
 import sn.transsenegal.enums.StatutTransaction;
 import sn.transsenegal.repository.ReservationRepository;
 import sn.transsenegal.repository.TransactionRepository;
@@ -25,11 +26,19 @@ public class PaiementService {
     private final TransactionRepository transactionRepository;
     private final ReservationRepository reservationRepository;
     private final BilletService billetService;
+    private final ActiviteService activiteService;
 
     @Transactional
     public Map<String, Object> simulerPaiement(Long reservationId, MoyenPaiement moyen) {
-        Reservation reservation = reservationRepository.findReservationWithDetails(reservationId)
+        Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
                 .orElseThrow(() -> new RuntimeException("Réservation non trouvée avec l'ID: " + reservationId));
+
+        if (reservation.getStatut() != StatutReservation.EN_ATTENTE) {
+            throw new RuntimeException("Cette réservation provisoire n'est plus active");
+        }
+        if (reservation.getDateExpiration() == null || !reservation.getDateExpiration().isAfter(LocalDateTime.now())) {
+            throw new RuntimeException("Le délai de paiement est dépassé. Veuillez choisir une nouvelle place.");
+        }
 
         // Check if already paid
         boolean dejaPaye = reservation.getTransactions().stream()
@@ -59,6 +68,9 @@ public class PaiementService {
             transaction.setStatut(StatutTransaction.EFFECTUEE);
             transaction = transactionRepository.save(transaction);
 
+            reservation.setStatut(StatutReservation.CONFIRMEE);
+            reservation.setDateExpiration(null);
+
             // Generate billet
             var billet = billetService.genererBillet(reservationId);
 
@@ -73,12 +85,12 @@ public class PaiementService {
 
             log.info("Paiement simulé réussi pour réservation {}: {} via {}",
                     reservation.getCode(), transaction.getReference(), moyen);
+            activiteService.enregistrerActivite("RESERVATION",
+                    "Nouvelle réservation " + reservation.getCode() + " pour " + reservation.getTrajet().getGareDepart().getVille() + " → " + reservation.getTrajet().getGareArrivee().getVille(),
+                    reservation.getPassager().getEmail(), reservation.getPassager().getNom() + " " + reservation.getPassager().getPrenom());
         } else {
             transaction.setStatut(StatutTransaction.ECHOUEE);
             transaction = transactionRepository.save(transaction);
-
-            // Release the seat
-            reservation.getPlace().setStatut(StatutPlace.LIBRE);
 
             result.put("succes", false);
             result.put("transactionReference", transaction.getReference());
