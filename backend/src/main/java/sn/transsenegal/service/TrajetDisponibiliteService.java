@@ -4,15 +4,19 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
+import sn.transsenegal.entity.Billet;
 import sn.transsenegal.entity.Chauffeur;
 import sn.transsenegal.entity.Trajet;
+import sn.transsenegal.enums.StatutBillet;
 import sn.transsenegal.enums.StatutTrajet;
+import sn.transsenegal.repository.BilletRepository;
 import sn.transsenegal.repository.ChauffeurRepository;
 import sn.transsenegal.repository.TrajetRepository;
 import sn.transsenegal.repository.VehiculeRepository;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -22,6 +26,7 @@ public class TrajetDisponibiliteService {
     private final VehiculeRepository vehiculeRepository;
     private final ChauffeurRepository chauffeurRepository;
     private final TrajetRepository trajetRepository;
+    private final BilletRepository billetRepository;
 
     @Transactional
     public void verifierDisponibilite(Long vehiculeId, Long chauffeurId, Long trajetIgnoreId) {
@@ -35,6 +40,9 @@ public class TrajetDisponibiliteService {
                     && trajetRepository.findById(trajetIgnoreId)
                     .map(t -> t.getChauffeur() != null && t.getChauffeur().getId().equals(chauffeurId))
                     .orElse(false);
+            if (permisExpire(chauffeur)) {
+                throw new RuntimeException("Le permis de ce chauffeur est expiré");
+            }
             if (!Boolean.TRUE.equals(chauffeur.getDisponible()) && !alreadyAssignedToEditedTrip) {
                 throw new RuntimeException("Ce chauffeur est marqué comme indisponible");
             }
@@ -61,6 +69,11 @@ public class TrajetDisponibiliteService {
                 .filter(t -> !t.getId().equals(trajetIgnoreId))
                 .filter(this::estNonTermine)
                 .min(Comparator.comparing(Trajet::getDateDepart, Comparator.nullsLast(Comparator.naturalOrder())));
+    }
+
+    public boolean permisExpire(Chauffeur chauffeur) {
+        return chauffeur.getDateExpirationPermis() != null
+            && chauffeur.getDateExpirationPermis().isBefore(java.time.LocalDate.now());
     }
 
     public boolean estNonTermine(Trajet trajet) {
@@ -102,6 +115,12 @@ public class TrajetDisponibiliteService {
     public void terminerTrajet(Trajet trajet) {
         trajet.setStatut(StatutTrajet.TERMINE);
         trajetRepository.save(trajet);
+
+        // Les billets non utilisés d'un trajet terminé ne sont plus valables
+        List<Billet> billetsNonUtilises = billetRepository.findByReservation_Trajet_IdAndStatutIn(
+                trajet.getId(), List.of(StatutBillet.VALIDE, StatutBillet.CONFIRME));
+        billetsNonUtilises.forEach(b -> b.setStatut(StatutBillet.EXPIRE));
+        billetRepository.saveAll(billetsNonUtilises);
 
         if (trajet.getChauffeur() == null) return;
         Chauffeur chauffeur = chauffeurRepository.findByIdForUpdate(trajet.getChauffeur().getId())

@@ -107,7 +107,10 @@ public class TrajetAdminController {
         if (dto.getPrix() != null) {
             trajet.setPrix(dto.getPrix());
         }
-        if (dto.getStatut() != null) {
+        if (dto.getStatut() == StatutTrajet.TERMINE && trajet.getStatut() != StatutTrajet.TERMINE) {
+            // Termine le trajet comme la tâche automatique : billets expirés, chauffeur libéré
+            trajetDisponibiliteService.terminerTrajet(trajet);
+        } else if (dto.getStatut() != null) {
             trajet.setStatut(dto.getStatut());
         }
         if (dto.getDureeEstimee() != null) {

@@ -470,7 +470,8 @@ public class CompagnieEspaceController {
             map.put("email", ch.getEmail());
                 String statut = trajetDisponibiliteService.findAffectationChauffeur(ch.getId(), null)
                     .map(trajetDisponibiliteService::statutAffectation)
-                    .orElse(Boolean.TRUE.equals(ch.getDisponible()) ? "Disponible" : "Indisponible");
+                    .orElse(trajetDisponibiliteService.permisExpire(ch) ? "Permis expiré"
+                        : Boolean.TRUE.equals(ch.getDisponible()) ? "Disponible" : "Indisponible");
                 map.put("statutDisponibilite", statut);
                 map.put("disponible", "Disponible".equals(statut));
             result.add(map);

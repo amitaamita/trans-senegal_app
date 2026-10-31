@@ -1,6 +1,7 @@
 package sn.transsenegal.dto;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -37,6 +38,8 @@ public class TrajetDTO {
 
     private StatutTrajet statut = StatutTrajet.PLANIFIE;
 
+    @NotNull(message = "La durée estimée est obligatoire")
+    @Positive(message = "La durée estimée doit être supérieure à zéro")
     private Integer dureeEstimee;
 
     private Long compagnieId;

@@ -83,7 +83,8 @@ public class ControleService {
         Map<String, Object> resultat = new HashMap<>();
 
         switch (billet.getStatut()) {
-            case VALIDE -> {
+            // CONFIRME est un ancien statut équivalent à VALIDE (billets créés avant la migration)
+            case VALIDE, CONFIRME -> {
                 controle.setResultat(ResultatControle.VALIDE);
                 controle.setMessage("Billet valide. Bon voyage !");
                 resultat.put("valide", true);

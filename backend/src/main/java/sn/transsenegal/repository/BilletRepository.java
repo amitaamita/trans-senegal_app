@@ -18,6 +18,8 @@ public interface BilletRepository extends JpaRepository<Billet, Long> {
 
     long countByStatut(StatutBillet statut);
 
+    java.util.List<Billet> findByReservation_Trajet_IdAndStatutIn(Long trajetId, java.util.Collection<StatutBillet> statuts);
+
     @org.springframework.data.jpa.repository.Query("SELECT b FROM Billet b " +
            "LEFT JOIN FETCH b.reservation r " +
            "LEFT JOIN FETCH r.trajet t " +

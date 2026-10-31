@@ -31,6 +31,7 @@ interface TrajetInfo {
   villeDepart: string;
   villeArrivee: string;
   dateDepart: string;
+  dureeEstimee?: number;
   statut: string;
   nomCompagnie: string;
   gareDepart: { ville?: string; latitude: number; longitude: number; };
@@ -82,7 +83,10 @@ interface TrajetInfo {
         <!-- Waiting / Status State -->
         <div class="waiting-overlay" *ngIf="!loading() && (!gpsActivated() || trackingStopped() || tripFinished())">
           <div class="waiting-pulse" [style.background]="trackingStopped() || tripFinished() ? '#9e9e9e' : 'var(--primary, #1a73e8)'"></div>
-          <p>{{ tripFinished() ? 'Trajet terminé.' : trackingStopped() ? 'Le chauffeur a arrêté le suivi GPS.' : 'Véhicule à la gare de départ (' + (trajet()?.villeDepart || 'Départ') + ')' }}</p>
+          <p *ngIf="tripFinished()">Trajet terminé.</p>
+          <p *ngIf="!tripFinished() && trackingStopped()">Le chauffeur a arrêté le suivi GPS.</p>
+          <p *ngIf="!tripFinished() && !trackingStopped() && notStarted()">Le trajet n'a pas encore commencé. Départ prévu le {{ trajet()?.dateDepart | date:'dd/MM/yyyy à HH:mm' }}</p>
+          <p *ngIf="!tripFinished() && !trackingStopped() && !notStarted()">Véhicule à la gare de départ ({{ trajet()?.villeDepart || 'Départ' }})</p>
         </div>
       </div>
     </div>
@@ -139,6 +143,7 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
   gpsActivated = signal(false);
   trackingStopped = signal(false);
   tripFinished = signal(false);
+  notStarted = signal(false);
   lastUpdate = signal('En attente...');
 
   private map: L.Map | null = null;
@@ -160,9 +165,13 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
           nomCompagnie: raw.nomCompagnie ?? raw.compagnie?.nomCompagnie ?? raw.compagnie?.nom ?? '',
         };
         this.trajet.set(data);
-        const departPasse = !!data.dateDepart && new Date(data.dateDepart).getTime() <= Date.now();
-        this.tripFinished.set(departPasse);
-        this.trackingStopped.set(data.statut === 'TERMINE' || departPasse);
+        // Terminé seulement quand le statut l'indique ou que la durée estimée est écoulée
+        const depart = data.dateDepart ? new Date(data.dateDepart).getTime() : NaN;
+        const finPrevue = depart + (data.dureeEstimee ?? 0) * 60_000;
+        const termine = data.statut === 'TERMINE' || (!!data.dureeEstimee && finPrevue <= Date.now());
+        this.tripFinished.set(termine);
+        this.notStarted.set(!termine && depart > Date.now());
+        this.trackingStopped.set(termine);
         this.loading.set(false);
 
         // Initialisation de la position : SUR LA VILLE DE DÉPART
@@ -174,7 +183,7 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
           timestamp: new Date().toISOString(),
         };
         this.busPosition.set(initialPos);
-        this.lastUpdate.set('À la gare de départ (' + (data.villeDepart || 'Départ') + ')');
+        this.lastUpdate.set('Aucune position GPS reçue');
         setTimeout(() => this.initMap(data, initialPos), 50);
 
         this.fetchLatestPosition();

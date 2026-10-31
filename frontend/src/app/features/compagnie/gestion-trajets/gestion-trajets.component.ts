@@ -410,7 +410,7 @@ export class GestionTrajetsComponent implements OnInit {
             ...trajet,
             places: (places || []).map((place: any) => ({
               ...place,
-              reservee: place.reservee ?? (place.statut === 'RESERVEE'),
+              reservee: place.reservee ?? (place.statut === 'RESERVEE' || place.statut === 'OCCUPEE'),
             })),
           };
         }

@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TrajetDisponibiliteServiceTest {
 
-    private final TrajetDisponibiliteService service = new TrajetDisponibiliteService(null, null, null);
+    private final TrajetDisponibiliteService service = new TrajetDisponibiliteService(null, null, null, null);
 
     @Test
     void futureAssignmentRemainsUnavailable() {

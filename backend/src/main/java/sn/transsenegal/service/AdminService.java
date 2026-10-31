@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import sn.transsenegal.entity.*;
 import sn.transsenegal.enums.Role;
 import sn.transsenegal.enums.StatutBillet;
+import sn.transsenegal.enums.StatutReservation;
 import sn.transsenegal.enums.StatutTrajet;
 import sn.transsenegal.enums.StatutTransaction;
 import sn.transsenegal.repository.*;
@@ -65,7 +66,8 @@ public class AdminService {
         dashboard.put("totalTrajets", trajetRepository.count());
 
         // Reservation & ticket stats
-        dashboard.put("totalReservations", reservationRepository.count());
+        // Seules les réservations confirmées (payées) sont comptées, comme pour les revenus
+        dashboard.put("totalReservations", reservationRepository.countByStatut(StatutReservation.CONFIRMEE));
         long billetsValides = billetRepository.countByStatut(StatutBillet.VALIDE);
         dashboard.put("billetsValides", billetsValides);
         dashboard.put("billetsConfirmes", billetsValides);

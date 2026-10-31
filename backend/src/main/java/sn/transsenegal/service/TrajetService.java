@@ -82,9 +82,14 @@ public class TrajetService {
             map.put("rangee", place.getRangee());
             map.put("colonne", place.getColonne());
             map.put("estCoteFenetre", place.getEstCoteFenetre());
-                map.put("statut", reservationRepository.existsActiveForSeat(trajetId, place.getId(),
-                    StatutReservation.CONFIRMEE, StatutReservation.EN_ATTENTE, LocalDateTime.now())
-                    ? StatutPlace.RESERVEE.name() : StatutPlace.LIBRE.name());
+                // Payée (confirmée) = OCCUPEE ; bloquée le temps du paiement = RESERVEE
+                StatutPlace statut = reservationRepository.existsByTrajet_IdAndPlace_IdAndStatut(
+                        trajetId, place.getId(), StatutReservation.CONFIRMEE)
+                    ? StatutPlace.OCCUPEE
+                    : reservationRepository.existsActiveForSeat(trajetId, place.getId(),
+                        StatutReservation.CONFIRMEE, StatutReservation.EN_ATTENTE, LocalDateTime.now())
+                    ? StatutPlace.RESERVEE : StatutPlace.LIBRE;
+                map.put("statut", statut.name());
             return map;
         }).collect(Collectors.toList());
     }
