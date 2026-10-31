@@ -1,0 +1,24 @@
+<div class="gps-page">
+  <div class="map-container map-container-full" id="gps-map"></div>
+
+  <div class="gps-controls">
+    <div class="gps-panel premium-card-flat">
+      <div class="connection-status" [class.connected]="connected()" [class.disconnected]="!connected()">
+        <div class="status-dot"></div>
+        <span>{{ connected() ? 'Connecté' : 'Déconnecté' }}</span>
+      </div>
+      <div style="margin-top:12px; font-size:13px; color:var(--text-secondary);">
+        <div>Lat: {{ currentLat().toFixed(6) }}</div>
+        <div>Lng: {{ currentLng().toFixed(6) }}</div>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; margin-top:12px; cursor:pointer; font-size:13px;">
+        <input type="checkbox" [checked]="simulation()" (change)="toggleSimulation()" />
+        Mode simulation
+      </label>
+      <button class="btn w-full mt-2" [class.btn-danger]="sending()" [class.btn-success]="!sending()" (click)="startSending()">
+        <span class="material-icons">{{ sending() ? 'stop' : 'play_arrow' }}</span>
+        {{ sending() ? 'Arrêter l\'envoi' : 'Démarrer GPS' }}
+      </button>
+    </div>
+  </div>
+</div>

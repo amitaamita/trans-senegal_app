@@ -1,0 +1,19 @@
+.gps-page {
+  position: relative;
+  height: calc(100vh - var(--navbar-height));
+  margin-top: var(--navbar-height);
+}
+
+.gps-controls {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 500;
+  min-width: 240px;
+}
+
+.gps-panel {
+  padding: 16px;
+  text-align: center;
+}

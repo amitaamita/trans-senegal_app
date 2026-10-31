@@ -13,7 +13,7 @@ const API = 'http://localhost:8080/api';
     <div class="page-container">
       <div class="welcome-section animate-fade-in-up">
         <div>
-          <h1 class="page-title">Bienvenue, {{prenom}} 👋</h1>
+          <h1 class="page-title">Bienvenue, {{prenom}} <span class="material-icons wave-icon" aria-hidden="true">waving_hand</span></h1>
           <p class="page-subtitle">Réservez votre prochain trajet interurbain</p>
         </div>
           <button class="btn btn-primary btn-lg" (click)="router.navigate(['/passager/recherche'])">
@@ -45,7 +45,7 @@ const API = 'http://localhost:8080/api';
             <span class="material-icons">payments</span>
           </div>
           <div class="stat-info">
-            <div class="stat-value">{{totalSpent}} F</div>
+            <div class="stat-value">{{totalSpent | number:'1.0-0'}} FCFA</div>
             <div class="stat-label">Total dépensé</div>
           </div>
         </div>
@@ -73,8 +73,15 @@ const API = 'http://localhost:8080/api';
           @for (r of reservations; track r.id; let i = $index) {
             <div class="res-card card stagger-{{i+1}} animate-fade-in-up" (click)="viewBillet(r.billetId)">
               <div class="res-card-header">
-                <span class="badge badge-primary">{{r.code || 'RES-' + r.id}}</span>
-                <span class="badge badge-success" *ngIf="r.montantTotal">Payé</span>
+                <div class="res-card-top">
+                  <span class="badge badge-primary">{{r.code || 'RES-' + r.id}}</span>
+                  <span class="badge badge-success" *ngIf="r.montantTotal && !isTripFinished(r.trajet?.dateDepart)">Payé</span>
+                  <span class="badge badge-trip-finished" *ngIf="isTripFinished(r.trajet?.dateDepart)">Terminé</span>
+                </div>
+                <span class="res-departure-time">
+                  <span class="material-icons">event</span>
+                  {{r.trajet?.dateDepart | date:'d MMM yyyy'}} à {{formatHeure(r.trajet?.heureDepart) || (r.trajet?.dateDepart | date:'HH:mm')}}
+                </span>
               </div>
               <div class="res-card-route">
                 <div class="route-point">
@@ -88,8 +95,8 @@ const API = 'http://localhost:8080/api';
                 </div>
               </div>
               <div class="res-card-footer">
-                <span class="res-date">{{r.dateReservation | date:'dd MMM yyyy'}}</span>
-                <span class="res-price">{{r.montantTotal || 0}} F CFA</span>
+                <span class="res-date">Achat : {{r.dateReservation | date:'d MMM yyyy à HH:mm'}}</span>
+                <span class="res-price">{{(r.montantTotal || 0) | number:'1.0-0'}} FCFA</span>
               </div>
             </div>
           }
@@ -107,7 +114,13 @@ const API = 'http://localhost:8080/api';
     .reservations-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
     .res-card { padding: 20px; cursor: pointer; }
     .res-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
-    .res-card-header { display: flex; justify-content: space-between; margin-bottom: 16px; }
+    .page-container { max-width: 1200px; }
+    .wave-icon { font-size: 0.9em; color: var(--warning); vertical-align: -0.1em; }
+    .res-card-header { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+    .res-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .res-departure-time { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 0.813rem; }
+    .res-departure-time .material-icons { font-size: 16px; }
+    .badge-trip-finished { background: var(--bg-primary); color: var(--text-secondary); }
     .res-card-route { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
     .route-point { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
     .route-point .material-icons { font-size: 12px; color: var(--primary); }
@@ -116,6 +129,9 @@ const API = 'http://localhost:8080/api';
     .res-card-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid var(--border-light); }
     .res-date { color: var(--text-secondary); font-size: 0.813rem; }
     .res-price { font-weight: 700; color: var(--primary); font-size: 1.063rem; }
+    @media (max-width: 420px) {
+      .res-card-footer { flex-wrap: wrap; gap: 6px; }
+    }
   `]
 })
 export class DashboardPassagerComponent implements OnInit {
@@ -146,5 +162,14 @@ export class DashboardPassagerComponent implements OnInit {
 
   viewBillet(billetId?: number): void {
     if (billetId) this.router.navigate(['/passager/billet', billetId]);
+  }
+
+  /** « 11:30:00 » → « 11:30 » (affichage sans les secondes) */
+  formatHeure(heure?: string): string {
+    return heure ? heure.substring(0, 5) : '';
+  }
+
+  isTripFinished(dateDepart?: string): boolean {
+    return !!dateDepart && new Date(dateDepart).getTime() <= Date.now();
   }
 }

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder } from '@angular/forms';
 import { ApiService } from '../../../core/services/api.service';
@@ -17,7 +17,7 @@ interface Utilisateur {
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
         <div>
-          <h1 class="page-title">👥 Utilisateurs</h1>
+          <h1 class="page-title"><span class="material-icons page-title-icon">people</span>Utilisateurs</h1>
           <p class="page-subtitle">Gérez les comptes utilisateurs</p>
         </div>
       </div>
@@ -28,30 +28,41 @@ interface Utilisateur {
 
       <div class="card table-card stagger-3 animate-fade-in-up" style="opacity:0">
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table table-mobile-cards">
             <thead>
               <tr><th>Nom</th><th>Prénom</th><th>Email</th><th>Rôle</th><th>Statut</th><th>Date création</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              <tr *ngFor="let u of filtered(); let i = index"
+              <tr *ngFor="let u of pageItems(); let i = index"
                   [class]="'stagger-' + ((i % 4) + 2) + ' animate-fade-in-up'" style="opacity:0">
-                <td><strong>{{ u.nom }}</strong></td>
-                <td>{{ u.prenom }}</td>
-                <td>{{ u.email }}</td>
-                <td><span class="badge" [ngClass]="getRoleClass(u.role)">{{ getRoleLabel(u.role) }}</span></td>
-                <td>
+                <td data-label="Nom"><strong>{{ u.nom }}</strong></td>
+                <td data-label="Prénom">{{ u.prenom }}</td>
+                <td data-label="Email">{{ u.email }}</td>
+                <td data-label="Rôle"><span class="badge" [ngClass]="getRoleClass(u.role)">{{ getRoleLabel(u.role) }}</span></td>
+                <td data-label="Statut">
                   <button class="toggle-badge" [class.active]="u.actif" (click)="toggleActif(u)">
                     {{ u.actif ? '● Actif' : '○ Inactif' }}
                   </button>
                 </td>
-                <td>{{ u.dateCreation | date:'dd/MM/yyyy' }}</td>
-                <td class="actions-cell">
-                  <button class="btn-icon btn-danger" (click)="deleteUser(u.id)" title="Supprimer">🗑️</button>
+                <td data-label="Date création">{{ u.dateCreation | date:'dd/MM/yyyy' }}</td>
+                <td class="actions-cell" data-label="Actions">
+                  <button class="btn-icon btn-danger" (click)="deleteUser(u.id)" title="Supprimer l'utilisateur" aria-label="Supprimer l'utilisateur">
+                    <span class="material-icons">delete</span>
+                  </button>
                 </td>
               </tr>
               <tr *ngIf="filtered().length === 0"><td colspan="7" class="empty-cell">Aucun utilisateur trouvé</td></tr>
             </tbody>
           </table>
+        </div>
+        <div class="pagination" *ngIf="totalPages() > 1">
+          <button class="btn-page" (click)="goToPage(page() - 1)" [disabled]="page() === 1">
+            <span class="material-icons">chevron_left</span>Précédent
+          </button>
+          <span class="page-info">Page {{ page() }} / {{ totalPages() }}</span>
+          <button class="btn-page" (click)="goToPage(page() + 1)" [disabled]="page() === totalPages()">
+            Suivant<span class="material-icons">chevron_right</span>
+          </button>
         </div>
       </div>
     </div>
@@ -67,22 +78,31 @@ interface Utilisateur {
     .table-card { padding: 0; overflow: hidden; }
     .table-wrap { overflow-x: auto; }
     .data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    .data-table th { text-align: left; padding: 14px 18px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-body, #f8f8f8); }
+    .data-table th { text-align: left; padding: 14px 18px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-secondary); }
     .data-table td { padding: 14px 18px; color: var(--text-primary); border-bottom: 1px solid var(--border-light, #e8eaed); }
     .data-table tr:hover td { background: rgba(26,115,232,0.02); }
     .actions-cell { white-space: nowrap; }
-    .btn-icon { background: none; border: none; cursor: pointer; padding: 6px 8px; border-radius: 8px; font-size: 16px; transition: all 0.2s; }
-    .btn-icon:hover { background: var(--bg-body, #f0f0f0); }
-    .btn-icon.btn-danger:hover { background: rgba(244,67,54,0.1); }
+    .btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; background: none; border: none; cursor: pointer; border-radius: 10px; color: var(--text-secondary); transition: all 0.2s; }
+    .btn-icon .material-icons { font-size: 20px; }
+    .btn-icon:hover { background: var(--bg-body); color: var(--primary); }
+    .btn-icon.btn-danger { color: var(--danger); background: none; }
+    .btn-icon.btn-danger:hover { background: var(--danger-light); color: var(--danger); }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; }
     .badge-admin { background: rgba(156,39,176,0.12); color: #9c27b0; }
     .badge-compagnie { background: rgba(26,115,232,0.12); color: #1a73e8; }
     .badge-chauffeur { background: rgba(255,152,0,0.12); color: #ff9800; }
     .badge-passager { background: rgba(0,200,83,0.12); color: #00c853; }
-    .toggle-badge { padding: 5px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; border: 1.5px solid var(--border-light, #e8eaed); background: var(--bg-body, #f5f5f5); color: var(--text-muted); cursor: pointer; transition: all 0.2s; }
+    .toggle-badge { padding: 5px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; border: 1.5px solid var(--border-light, #e8eaed); background: var(--bg-body); color: var(--text-muted); cursor: pointer; transition: all 0.2s; }
     .toggle-badge.active { background: rgba(0,200,83,0.1); border-color: rgba(0,200,83,0.3); color: #00c853; }
     .toggle-badge:hover { transform: scale(1.03); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
+    .pagination { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 18px; border-top: 1px solid var(--border-light); }
+    .btn-page { display: inline-flex; align-items: center; gap: 2px; padding: 7px 14px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--bg-card); color: var(--text-primary); font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    .btn-page .material-icons { font-size: 18px; }
+    .btn-page:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+    .btn-page:disabled { opacity: 0.45; cursor: not-allowed; }
+    .page-info { font-size: 13px; color: var(--text-secondary); font-weight: 600; }
+    @media (max-width: 768px) { .data-table.table-mobile-cards td.actions-cell { justify-content: flex-end; gap: 4px; } .data-table.table-mobile-cards td.actions-cell::before { margin-right: auto; } }
   `],
 })
 export class GestionUtilisateursComponent implements OnInit {
@@ -93,10 +113,14 @@ export class GestionUtilisateursComponent implements OnInit {
   searchCtrl = this.fb.control('');
   utilisateurs = signal<Utilisateur[]>([]);
   filtered = signal<Utilisateur[]>([]);
+  readonly pageSize = 10;
+  page = signal(1);
+  totalPages = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
+  pageItems = computed(() => this.filtered().slice((this.page() - 1) * this.pageSize, this.page() * this.pageSize));
 
   ngOnInit(): void {
     this.loadUsers();
-    this.searchCtrl.valueChanges.subscribe(() => this.applyFilter());
+    this.searchCtrl.valueChanges.subscribe(() => { this.page.set(1); this.applyFilter(); });
   }
 
   private loadUsers(): void {
@@ -111,6 +135,11 @@ export class GestionUtilisateursComponent implements OnInit {
     this.filtered.set(this.utilisateurs().filter(u =>
       u.nom.toLowerCase().includes(q) || u.prenom.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
     ));
+    this.page.set(Math.min(this.page(), this.totalPages()));
+  }
+
+  goToPage(p: number): void {
+    this.page.set(Math.min(Math.max(1, p), this.totalPages()));
   }
 
   toggleActif(u: Utilisateur): void {
@@ -129,12 +158,12 @@ export class GestionUtilisateursComponent implements OnInit {
   }
 
   getRoleClass(r: string): string {
-    const map: Record<string, string> = { ADMIN: 'badge-admin', COMPAGNIE: 'badge-compagnie', CHAUFFEUR: 'badge-chauffeur', PASSAGER: 'badge-passager' };
+    const map: Record<string, string> = { ADMIN: 'badge-admin', ADMINISTRATEUR: 'badge-admin', COMPAGNIE: 'badge-compagnie', CHAUFFEUR: 'badge-chauffeur', PASSAGER: 'badge-passager' };
     return map[r] || 'badge-passager';
   }
 
   getRoleLabel(r: string): string {
-    const map: Record<string, string> = { ADMIN: 'Admin', COMPAGNIE: 'Compagnie', CHAUFFEUR: 'Chauffeur', PASSAGER: 'Passager' };
+    const map: Record<string, string> = { ADMIN: 'Administrateur', ADMINISTRATEUR: 'Administrateur', COMPAGNIE: 'Compagnie', CHAUFFEUR: 'Chauffeur', PASSAGER: 'Passager' };
     return map[r] || r;
   }
 }

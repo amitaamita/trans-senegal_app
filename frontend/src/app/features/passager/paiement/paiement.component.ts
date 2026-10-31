@@ -3,12 +3,14 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
+import { ReservationHoldService } from '../../../core/services/reservation-hold.service';
 
 interface ReservationDetail {
   id: number;
   code: string;
   montantTotal: number;
   dateReservation: string;
+  dateExpiration?: string | null;
   trajet: {
     id: number;
     gareDepart: {
@@ -42,9 +44,20 @@ interface PaymentResponse {
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
-        <h1 class="page-title">💰 Paiement</h1>
-        <p class="page-subtitle">Choisissez votre méthode de paiement</p>
+        <div>
+          <h1 class="page-title"><span class="material-icons page-title-icon">payments</span>Paiement</h1>
+          <p class="page-subtitle">Choisissez votre méthode de paiement</p>
+        </div>
+        <a
+          *ngIf="reservation() as currentReservation"
+          [hidden]="success()"
+          [routerLink]="['/passager/reservation', currentReservation.trajet.id]"
+          class="back-link"
+        >← Retour à la réservation</a>
       </div>
+      <p *ngIf="reservation()?.dateExpiration && !success()" class="reservation-expiry-notice">
+        Cette place est retenue provisoirement jusqu'à {{ reservation()!.dateExpiration | date:'HH:mm' }}.
+      </p>
 
       <!-- Loading -->
       <div *ngIf="loading()" class="shimmer-container animate-fade-in-up" style="opacity:0">
@@ -63,17 +76,17 @@ interface PaymentResponse {
         <h2 style="margin-top:24px; color: var(--text-primary); font-size:24px;">Paiement réussi !</h2>
         <p style="color: var(--text-secondary); margin-bottom:28px; font-size:15px;">Votre billet a été confirmé et est prêt</p>
         <button class="btn btn-primary btn-lg" (click)="goBillet()">
-          <span style="margin-right:8px;">🎫</span> Voir mon billet
+          <span class="material-icons">confirmation_number</span> Voir mon billet
         </button>
       </div>
 
       <!-- Error State -->
       <div *ngIf="!loading() && hasError()" class="error-container animate-fade-in-up" style="opacity:0">
-        <div class="error-icon">❌</div>
+        <span class="material-icons error-icon">error</span>
         <h3 style="color: var(--error); margin-top:16px;">Paiement échoué</h3>
         <p style="color: var(--text-secondary); margin-bottom:20px;">{{ errorMsg() }}</p>
         <button class="btn btn-primary" (click)="retry()">
-          <span style="margin-right:6px;">🔄</span> Réessayer
+          <span class="material-icons">refresh</span> Réessayer
         </button>
       </div>
 
@@ -117,11 +130,11 @@ interface PaymentResponse {
             </div>
             <div class="receipt-row">
               <span>Date</span>
-              <span>{{ reservation()!.trajet.dateDepart | date:'dd MMM yyyy' }}</span>
+              <span>{{ reservation()!.trajet.dateDepart | date:'d MMM yyyy' }}</span>
             </div>
             <div class="receipt-row">
               <span>Heure</span>
-              <span>{{ reservation()!.trajet.heureDepart }}</span>
+              <span>{{ reservation()!.trajet.heureDepart | slice:0:5 }}</span>
             </div>
             <div class="receipt-row">
               <span>Siège</span>
@@ -133,18 +146,18 @@ interface PaymentResponse {
             </div>
             <div class="receipt-row total">
               <span>Total</span>
-              <span>{{ reservation()!.montantTotal }} FCFA</span>
+              <span>{{ reservation()!.montantTotal | number:'1.0-0' }} FCFA</span>
             </div>
           </div>
           <button class="btn btn-primary btn-block btn-lg" style="margin-top:24px" (click)="pay()" [disabled]="paying()">
             <span *ngIf="paying()" class="spinner-spinner"></span>
             <span *ngIf="!paying()">
-              <span style="margin-right:8px;">🔒</span>
+              <span class="material-icons">lock</span>
               Simuler le paiement
             </span>
           </button>
           <p style="text-align:center; font-size:11px; color:var(--text-muted); margin-top:12px;">
-            🔒 Paiement sécurisé et crypté
+            <span class="material-icons secure-icon">lock</span> Paiement sécurisé et crypté
           </p>
         </div>
       </div>
@@ -152,7 +165,10 @@ interface PaymentResponse {
   `,
   styles: [`
     .page-container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
-    .page-header { margin-bottom: 32px; }
+    .back-link { display: inline-block; flex-shrink: 0; font-size: 13px; color: var(--primary, #1a73e8); text-decoration: none; font-weight: 600; }
+    .back-link:hover { text-decoration: underline; }
+    .page-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 32px; }
+    .reservation-expiry-notice { margin: -20px 0 24px; color: var(--text-secondary); font-size: 13px; }
     .page-title { font-size: 28px; font-weight: 800; color: var(--text-primary); margin: 0 0 8px 0; }
     .page-subtitle { font-size: 15px; color: var(--text-secondary); margin: 0; }
     .payment-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: stretch; }
@@ -181,13 +197,18 @@ interface PaymentResponse {
     @keyframes drawCircle { to { stroke-dashoffset: 0; } }
     @keyframes drawCheck { to { stroke-dashoffset: 0; } }
     .error-container { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; text-align: center; }
-    .error-icon { font-size: 48px; }
+    .error-icon { font-size: 48px; color: var(--danger); }
+    .secure-icon { font-size: 13px; vertical-align: -2px; }
     .shimmer-container { display: flex; flex-direction: column; gap: 24px; }
     .shimmer-card { border-radius: 16px; background: linear-gradient(90deg, var(--bg-card, #f0f0f0) 25%, rgba(0,0,0,0.06) 50%, var(--bg-card, #f0f0f0) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
     @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
     .spinner-spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; margin-right: 8px; vertical-align: middle; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    @media (max-width: 768px) { .payment-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 768px) {
+      .page-header { align-items: flex-start; }
+      .payment-layout { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) { .page-header { flex-direction: column; gap: 12px; } }
   `],
 })
 export class PaiementComponent implements OnInit {
@@ -195,6 +216,7 @@ export class PaiementComponent implements OnInit {
   private router = inject(Router);
   private api = inject(ApiService);
   private notify = inject(NotificationService);
+  private reservationHold = inject(ReservationHoldService);
 
   loading = signal(true);
   paying = signal(false);
@@ -207,7 +229,7 @@ export class PaiementComponent implements OnInit {
   billetId = signal(0);
 
   methods = [
-    { id: 'WAVE', name: 'Wave', icon: 'W', color: '#FF6F00' },
+    { id: 'WAVE', name: 'Wave', icon: 'W', color: '#1DC8F2' },
     { id: 'ORANGE_MONEY', name: 'Orange Money', icon: 'OM', color: '#FF6600' },
   ];
 
@@ -215,6 +237,7 @@ export class PaiementComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('reservationId');
     if (!id) { this.router.navigate(['/passager/recherche']); return; }
     this.reservationId.set(Number(id));
+    this.reservationHold.remember(Number(id));
     this.api.get<ReservationDetail>(`/reservations/${id}`).subscribe({
       next: (data) => { 
         console.log('Données de réservation reçues:', data);
@@ -233,6 +256,7 @@ export class PaiementComponent implements OnInit {
       next: (response) => {
         this.paying.set(false);
         this.success.set(true);
+        this.reservationHold.clear();
         this.billetId.set(response.billetId);
         this.notify.success('Paiement réussi !');
       },

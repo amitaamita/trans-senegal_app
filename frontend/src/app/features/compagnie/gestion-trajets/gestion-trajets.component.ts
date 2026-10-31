@@ -32,12 +32,12 @@ interface Chauffeur {
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
         <div>
-          <h1 class="page-title">Gestion des trajets</h1>
+          <h1 class="page-title"><span class="material-icons page-title-icon">route</span>Gestion des trajets</h1>
           <p class="page-subtitle">Planifiez et gérez vos trajets</p>
         </div>
         <div class="header-actions">
           <button class="btn btn-primary" (click)="openModal()">
-            <span style="margin-right:6px;">+</span> Ajouter un trajet
+            <span class="material-icons btn-leading-icon">add</span> Ajouter un trajet
           </button>
         </div>
       </div>
@@ -48,33 +48,31 @@ interface Chauffeur {
 
       <div class="card table-card stagger-3 animate-fade-in-up" style="opacity:0">
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table table-mobile-cards">
             <thead>
               <tr><th>Code</th><th>Départ</th><th>Arrivée</th><th>Date</th><th>Prix</th><th>Statut</th><th>Actions</th></tr>
             </thead>
             <tbody>
               <ng-container *ngFor="let t of filtered(); let i = index">
                 <tr [class]="'stagger-' + ((i % 4) + 2) + ' animate-fade-in-up'" style="opacity:0">
-                  <td><strong>{{ t.code }}</strong></td>
-                  <td>{{ t.gareDepart?.ville || t.villeDepart }}</td>
-                  <td>{{ t.gareArrivee?.ville || t.villeArrivee }}</td>
-                  <td>{{ t.dateDepart | date:'dd/MM/yyyy HH:mm' }}</td>
-                  <td>{{ t.prix | number:'1.0-0' }}</td>
-                  <td><span class="badge" [ngClass]="getStatutClass(t.statut)">{{ getStatutLabel(t.statut) }}</span></td>
-                  <td class="actions-cell">
+                  <td data-label="Code"><strong>{{ t.code }}</strong></td>
+                  <td data-label="Départ">{{ t.gareDepart?.ville || t.villeDepart }}</td>
+                  <td data-label="Arrivée">{{ t.gareArrivee?.ville || t.villeArrivee }}</td>
+                  <td data-label="Date">{{ t.dateDepart | date:'dd/MM/yyyy HH:mm' }}</td>
+                  <td data-label="Prix">{{ t.prix | number:'1.0-0' }} FCFA</td>
+                  <td data-label="Statut"><span class="badge" [ngClass]="getStatutClass(t.statut)">{{ getStatutLabel(t.statut) }}</span></td>
+                  <td class="actions-cell" data-label="Actions">
                     <div class="action-pair">
-                      <button class="btn-icon" (click)="openModal(t)" title="Modifier" aria-label="Modifier le trajet">
-                        ✏️
+                      <button class="btn-icon icon-edit" (click)="openModal(t)" title="Modifier le trajet" aria-label="Modifier le trajet">
+                        <span class="material-icons">edit</span>
                       </button>
-                      <button class="btn-icon delete-icon" (click)="deleteTrajet(t.id)" title="Supprimer ce trajet" aria-label="Supprimer le trajet">
-                        🗑️
+                      <button class="btn-icon icon-delete" (click)="deleteTrajet(t.id)" title="Supprimer le trajet" aria-label="Supprimer le trajet">
+                        <span class="material-icons">delete</span>
                       </button>
-                    </div>
-                    <div class="action-pair">
-                      <button class="btn-icon" (click)="openDetails(t)" title="Voir les détails" aria-label="Voir les détails">
+                      <button class="btn-icon" (click)="openDetails(t)" title="Voir les détails du trajet" aria-label="Voir les détails du trajet">
                         <span class="material-icons">visibility</span>
                       </button>
-                      <button class="btn-icon" (click)="openReservations(t)" title="Voir les réservations" aria-label="Voir les réservations">
+                      <button class="btn-icon" (click)="openReservations(t)" title="Voir les places réservées" aria-label="Voir les places réservées">
                         <span class="material-icons">event_seat</span>
                       </button>
                     </div>
@@ -192,7 +190,7 @@ interface Chauffeur {
               <div class="batch-row" *ngFor="let row of trajetRows.controls; let i = index" [formGroup]="row">
                 <div class="batch-row-header">
                   <span class="batch-row-title">Trajet {{ i + 1 }}</span>
-                  <button type="button" class="btn-icon btn-danger" *ngIf="trajetRows.length > 1" (click)="removeRow(i)" title="Supprimer cette ligne">🗑️</button>
+                  <button type="button" class="btn-icon btn-danger" *ngIf="trajetRows.length > 1" (click)="removeRow(i)" title="Supprimer cette ligne" aria-label="Supprimer cette ligne"><span class="material-icons">delete</span></button>
                 </div>
                 <div class="form-row">
                   <div class="form-group">
@@ -268,14 +266,15 @@ interface Chauffeur {
     .table-card { padding: 0; overflow: hidden; }
     .table-wrap { overflow-x: auto; }
     .data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    .data-table th { text-align: left; padding: 14px 18px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-body, #f8f8f8); }
+    .data-table th { text-align: left; padding: 14px 18px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-secondary, #f8f8f8); }
     .data-table td { padding: 14px 18px; color: var(--text-primary); border-bottom: 1px solid var(--border-light, #e8eaed); }
-    .data-table tr:hover td { background: rgba(26,115,232,0.02); }
-    .actions-cell { white-space: nowrap; position: relative; left: -12px; }
-    .action-pair { display: inline-flex; align-items: center; gap: 8px; margin-right: 14px; vertical-align: middle; }
+    .data-table tr:hover td { background: var(--primary-light); }
+    .actions-cell { white-space: nowrap; }
+    .action-pair { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+    .btn-leading-icon { font-size: 20px; vertical-align: middle; margin-right: 4px; }
     .btn-places { border: 1px solid var(--primary, #1a73e8); background: transparent; color: var(--primary, #1a73e8); border-radius: 8px; padding: 7px 10px; cursor: pointer; font-size: 12px; font-weight: 700; margin-left: 16px; }
     .btn-places:hover { background: rgba(26,115,232,0.08); }
-    .trip-dialog { max-width: 720px; animation: dialog-rise 0.22s ease-out; border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 28px 80px rgba(15,23,42,0.28); }
+    .trip-dialog { max-width: 720px; animation: dialog-rise 0.22s ease-out; border: 1px solid var(--border-light); box-shadow: 0 28px 80px rgba(15,23,42,0.28); }
     @keyframes dialog-rise { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
     .dialog-body { padding: 24px 28px 28px; }
     .detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; color: var(--text-secondary); }
@@ -284,22 +283,25 @@ interface Chauffeur {
     .detail-grid > div { display: flex; flex-direction: column; gap: 5px; padding: 14px; border: 1px solid var(--border-light, #e8eaed); border-radius: 10px; background: var(--bg-elevated, #f8f8f8); }
     .detail-grid span { color: var(--text-secondary); font-size: 12px; }
     .detail-grid strong { color: var(--text-primary); font-size: 14px; }
-    .btn-icon { background: transparent; border: none; cursor: pointer; padding: 8px; border-radius: 8px; color: var(--text-secondary); font-size: 18px; line-height: 1; transition: transform 0.2s; vertical-align: middle; }
-    .btn-icon .material-icons { color: var(--text-secondary); }
-    .btn-icon:hover { background: transparent; transform: scale(1.08); }
-    .delete-icon { margin-left: 8px; }
-    .btn-icon .material-icons { font-size: 18px; }
+    .btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; background: transparent; border: none; cursor: pointer; border-radius: 8px; color: var(--text-secondary); line-height: 1; transition: background 0.2s; }
+    .btn-icon .material-icons { font-size: 20px; color: var(--text-secondary); }
+    .btn-icon:hover { background: var(--primary-light); }
+    .btn-icon.icon-edit .material-icons { color: var(--primary); }
+    .btn-icon.icon-delete .material-icons { color: var(--danger); }
+    .btn-icon.icon-delete:hover { background: var(--danger-light); }
+    .btn-icon.btn-danger { background: var(--danger); }
+    .btn-icon.btn-danger .material-icons { color: #fff; }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; }
-    .badge-info { background: rgba(26,115,232,0.12); color: #1a73e8; }
-    .badge-success { background: rgba(0,200,83,0.12); color: #00c853; }
-    .badge-secondary { background: rgba(0,0,0,0.06); color: var(--text-muted); }
+    .badge-info { background: rgba(26,115,232,0.12); color: var(--primary); }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success); }
+    .badge-secondary { background: var(--bg-primary); color: var(--text-muted); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
     .reservation-driver { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text-secondary); font-size: 13px; }
     .reservation-driver strong { color: var(--text-primary); }
     .places-summary { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; color: var(--text-secondary); font-size: 12px; }
     .place-legend { display: inline-flex; align-items: center; gap: 5px; }
     .place-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-    .seat-free { background: #fff; border: 1px solid #b8c1cc; }
+    .seat-free { background: var(--bg-card); border: 1px solid var(--border); }
     .seat-reserved { background: #ef5350; }
     .places-list { display: flex; flex-wrap: wrap; gap: 6px; }
     .seat-number { position: relative; min-width: 42px; height: 36px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 11px 11px 7px 7px; background: var(--bg-elevated, #fff); color: var(--text-primary); font-size: 12px; font-weight: 700; box-shadow: inset 0 -5px 0 rgba(0,0,0,0.12), 0 2px 4px rgba(0,0,0,0.08); }
@@ -308,7 +310,7 @@ interface Chauffeur {
     .seat-number.reserved { background: #ef5350; border-color: #ef5350; color: #fff; box-shadow: inset 0 -5px 0 rgba(160,0,0,0.2), 0 2px 4px rgba(0,0,0,0.12); }
     .seat-number.reserved::after { background: rgba(120,0,0,0.2); }
     .empty-places { color: var(--text-muted); font-size: 12px; }
-    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }
     .modal-content { background: var(--bg-card, #fff); border-radius: 20px; width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 64px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 24px 28px; border-bottom: 1px solid var(--border-light, #e8eaed); }
     .modal-header h3 { margin: 0; font-size: 18px; font-weight: 700; color: var(--text-primary); }
@@ -404,7 +406,13 @@ export class GestionTrajetsComponent implements OnInit {
     this.api.get<Trajet['places']>(`/trajets/${trajet.id}/places`).subscribe({
       next: (places) => {
         if (this.selectedReservations?.id === trajet.id) {
-          this.selectedReservations = { ...trajet, places: places || [] };
+          this.selectedReservations = {
+            ...trajet,
+            places: (places || []).map((place: any) => ({
+              ...place,
+              reservee: place.reservee ?? (place.statut === 'RESERVEE'),
+            })),
+          };
         }
       },
       error: () => {
@@ -433,7 +441,10 @@ export class GestionTrajetsComponent implements OnInit {
   }
 
   formatChauffeurOption(chauffeur: Chauffeur): string {
-    return `${chauffeur.prenom} ${chauffeur.nom} — ${chauffeur.statutDisponibilite || (chauffeur.disponible ? 'Disponible' : 'Indisponible')}`;
+    const details = [`${chauffeur.prenom} ${chauffeur.nom}`];
+    if (chauffeur.adresse?.trim()) details.push(chauffeur.adresse.trim());
+    details.push(chauffeur.statutDisponibilite || (chauffeur.disponible ? 'Disponible' : 'Indisponible'));
+    return details.join(' — ');
   }
 
   isVehiculeUnavailable(vehicule: Vehicule, selectedId: unknown, rowIndex?: number): boolean {

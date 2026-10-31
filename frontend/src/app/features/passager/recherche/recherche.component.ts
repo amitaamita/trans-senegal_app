@@ -23,7 +23,7 @@ const API = 'http://localhost:8080/api';
               </select>
             </div>
             <div class="search-swap">
-              <button type="button" class="btn-icon-swap" (click)="swapVilles()">
+              <button type="button" class="btn-icon-swap" (click)="swapVilles()" title="Inverser départ et arrivée" aria-label="Inverser la ville de départ et la ville d'arrivée">
                 <span class="material-icons">swap_horiz</span>
               </button>
             </div>
@@ -86,23 +86,25 @@ const API = 'http://localhost:8080/api';
               <div class="trajet-info">
                 <div class="info-item">
                   <span class="material-icons">schedule</span>
-                  <span>{{t.heureDepart || '--:--'}}</span>
+                  <span>{{(t.heureDepart | slice:0:5) || (t.dateDepart | date:'HH:mm') || '--:--'}}</span>
                 </div>
                 <div class="info-item">
                   <span class="material-icons">event</span>
-                  <span>{{t.dateDepart | date:'dd MMM'}}</span>
+                  <span>{{t.dateDepart | date:'d MMM'}}</span>
                 </div>
                 <div class="info-item">
                   <span class="material-icons">event_seat</span>
-                  <span>{{t.nbPlacesDisponible || '?'}} places</span>
+                  <span>{{t.nbPlacesDisponible ?? '?'}} places<span *ngIf="getTypeVehiculeLabel(t.typeVehicule) as type"> · {{type}}</span></span>
                 </div>
               </div>
               <div class="trajet-bottom">
                 <div class="trajet-price">
-                  <span class="price-amount">{{t.prix || 0}}</span>
-                  <span class="price-currency">F CFA</span>
+                  <span class="price-amount">{{(t.prix || 0) | number:'1.0-0'}}</span>
+                  <span class="price-currency">FCFA</span>
                 </div>
-                <button class="btn btn-primary" (click)="reserve(t.id)">Réserver</button>
+                <button class="btn btn-primary" (click)="reserve(t.id)" [disabled]="isPastTrip(t)" [class.disabled]="isPastTrip(t)">
+                  {{isPastTrip(t) ? 'Trajet passé' : 'Réserver'}}
+                </button>
               </div>
             </div>
           }
@@ -190,8 +192,7 @@ export class RechercheComponent implements OnInit {
   ngOnInit(): void {
     this.http.get<any[]>(`${API}/trajets/disponibles`).subscribe({
       next: (trajets) => {
-        const trajetsFuturs = trajets.filter(this.isFutureTrip);
-        const villes = trajetsFuturs.flatMap(t => [t.villeDepart, t.villeArrivee])
+        const villes = trajets.flatMap(t => [t.villeDepart, t.villeArrivee])
           .filter((ville): ville is string => !!ville && ville.trim().length > 0);
         this.villes = [...new Set(villes)].sort((a, b) => a.localeCompare(b));
       },
@@ -211,7 +212,7 @@ export class RechercheComponent implements OnInit {
     this.searching = true;
     this.searched = true;
     this.http.post<any[]>(`${API}/trajets/recherche`, v).subscribe({
-      next: (data) => { this.trajets = data.filter(this.isFutureTrip); this.searching = false; },
+      next: (data) => { this.trajets = data; this.searching = false; },
       error: () => { this.trajets = []; this.searching = false; }
     });
   }
@@ -221,5 +222,18 @@ export class RechercheComponent implements OnInit {
     return Number.isFinite(dateDepart) && dateDepart > Date.now();
   };
 
+  isPastTrip(trajet: any): boolean {
+    return !this.isFutureTrip(trajet);
+  }
+
   reserve(trajetId: number): void { this.router.navigate(['/passager', 'reservation', trajetId]); }
+
+  getTypeVehiculeLabel(type: string | undefined): string {
+    switch (type) {
+      case 'BUS': return 'Bus';
+      case 'MINIBUS': return 'Minibus';
+      case 'CAR': return 'Car';
+      default: return '';
+    }
+  }
 }

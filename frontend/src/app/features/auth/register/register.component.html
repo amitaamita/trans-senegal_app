@@ -1,0 +1,102 @@
+<div class="register-page">
+  <div class="register-left">
+    <div class="register-illustration">
+      <div class="illustration-icon">
+        <span class="material-icons">how_to_reg</span>
+      </div>
+      <h1>Rejoignez-nous</h1>
+      <p>Créez votre compte en quelques secondes et voyagez en toute sérénité</p>
+    </div>
+  </div>
+
+  <div class="register-right">
+    <div class="register-form-wrapper">
+      <h2 class="form-title stagger-1 animate-fade-in-up" style="opacity:0">Inscription</h2>
+      <p class="form-subtitle stagger-2 animate-fade-in-up" style="opacity:0">Remplissez vos informations</p>
+
+      <form [formGroup]="form" (ngSubmit)="onSubmit()">
+        <div class="form-row">
+          <div class="form-group stagger-3 animate-fade-in-up" style="opacity:0">
+            <label class="form-label">Nom</label>
+            <input type="text" class="form-input" formControlName="nom" placeholder="Votre nom" />
+            <div class="form-error" *ngIf="f['nom'].invalid && f['nom'].touched">
+              <span class="material-icons">error</span>
+              Nom requis (min. 2)
+            </div>
+          </div>
+          <div class="form-group stagger-3 animate-fade-in-up" style="opacity:0">
+            <label class="form-label">Prénom</label>
+            <input type="text" class="form-input" formControlName="prenom" placeholder="Votre prénom" />
+            <div class="form-error" *ngIf="f['prenom'].invalid && f['prenom'].touched">
+              <span class="material-icons">error</span>
+              Prénom requis (min. 2)
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group stagger-4 animate-fade-in-up" style="opacity:0">
+          <label class="form-label">Email</label>
+          <input type="email" class="form-input" formControlName="email" placeholder="email@exemple.com" />
+          <div class="form-error" *ngIf="f['email'].invalid && f['email'].touched">
+            <span class="material-icons">error</span>
+            <span *ngIf="f['email'].errors?.['email']">Email invalide</span>
+            <span *ngIf="f['email'].errors?.['required']">Email requis</span>
+          </div>
+        </div>
+
+        <div class="form-group stagger-5 animate-fade-in-up" style="opacity:0">
+          <label class="form-label">Téléphone</label>
+          <input type="tel" class="form-input" formControlName="telephone" placeholder="+221 77 123 45 67" />
+          <div class="form-error" *ngIf="f['telephone'].invalid && f['telephone'].touched">
+            <span class="material-icons">error</span>
+            Numéro invalide
+          </div>
+        </div>
+
+        <div class="form-group stagger-6 animate-fade-in-up" style="opacity:0">
+          <label class="form-label">Mot de passe</label>
+          <div class="password-wrapper">
+            <input [type]="showPassword() ? 'text' : 'password'" class="form-input" formControlName="motDePasse" placeholder="Minimum 6 caractères" />
+            <button type="button" class="toggle-password" (click)="togglePassword()">
+              <span class="material-icons">{{ showPassword() ? 'visibility_off' : 'visibility' }}</span>
+            </button>
+          </div>
+          <div class="password-strength" [class]="passwordStrength">
+            <div class="strength-bar"></div>
+            <div class="strength-bar"></div>
+            <div class="strength-bar"></div>
+            <div class="strength-bar"></div>
+          </div>
+          <div class="password-strength-text" [ngClass]="'text-' + (passwordStrength === 'weak' ? 'danger' : passwordStrength === 'medium' ? 'warning' : 'success')">
+            {{ strengthLabel }}
+          </div>
+        </div>
+
+        <div class="form-group stagger-7 animate-fade-in-up" style="opacity:0">
+          <label class="form-label">Rôle</label>
+          <div class="role-selector">
+            <div
+              *ngFor="let role of roles"
+              class="role-card"
+              [class.selected]="form.value.role === role.value"
+              (click)="form.patchValue({ role: role.value })"
+            >
+              <span class="material-icons">{{ role.icon }}</span>
+              <strong>{{ role.label }}</strong>
+              <small>{{ role.desc }}</small>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg stagger-8 animate-fade-in-up" style="opacity:0" [disabled]="loading()">
+          <span class="spinner spinner-sm" *ngIf="loading()"></span>
+          <span *ngIf="!loading()">Créer mon compte</span>
+        </button>
+      </form>
+
+      <div class="register-footer stagger-8 animate-fade-in-up" style="opacity:0">
+        <p>Déjà un compte ? <a routerLink="/login" class="link">Se connecter</a></p>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,12 +1,15 @@
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder } from '@angular/forms';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { startWith } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
 interface Reservation {
-  id: number; code: string; passager: string; trajet: string;
+  id: number; code: string; passager: string; telephone: string; trajet: string;
   place: string; montant: number; dateCreation: string; statut: string;
+  dateDepartTrajet: string; heureDepartTrajet: string;
   trajetId?: number;
 }
 
@@ -20,7 +23,7 @@ interface TrajetOption { id: number; label: string; }
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
         <div>
-          <h1 class="page-title">🎫 Réservations</h1>
+          <h1 class="page-title"><span class="material-icons page-title-icon">receipt_long</span>Réservations</h1>
           <p class="page-subtitle">Toutes les réservations de votre compagnie</p>
         </div>
       </div>
@@ -47,22 +50,24 @@ interface TrajetOption { id: number; label: string; }
       <!-- Table -->
       <div class="card table-card stagger-3 animate-fade-in-up" style="opacity:0">
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table table-mobile-cards">
             <thead>
-              <tr><th>Code</th><th>Passager</th><th>Trajet</th><th>Place</th><th>Montant</th><th>Date</th><th>Statut</th></tr>
+              <tr><th>Code</th><th>Passager</th><th>Téléphone</th><th>Trajet</th><th>Départ du trajet</th><th>Place</th><th>Montant</th><th>Date et heure d'achat</th><th>Statut</th></tr>
             </thead>
             <tbody>
               <tr *ngFor="let r of filtered(); let i = index"
                   [class]="'stagger-' + ((i % 4) + 2) + ' animate-fade-in-up'" style="opacity:0">
-                <td><strong>{{ r.code }}</strong></td>
-                <td>{{ r.passager }}</td>
-                <td>{{ r.trajet }}</td>
-                <td>{{ r.place }}</td>
-                <td>{{ formatMontant(r.montant) }}</td>
-                <td>{{ r.dateCreation | date:'dd/MM/yyyy' }}</td>
-                <td><span class="badge" [ngClass]="getStatutClass(r.statut)">{{ getStatutLabel(r.statut) }}</span></td>
+                <td data-label="Code"><strong>{{ r.code }}</strong></td>
+                <td data-label="Passager">{{ r.passager }}</td>
+                <td data-label="Téléphone">{{ r.telephone }}</td>
+                <td data-label="Trajet">{{ r.trajet }}</td>
+                <td data-label="Départ du trajet">{{ formatDepartTrajet(r.dateDepartTrajet, r.heureDepartTrajet) }}</td>
+                <td data-label="Place">{{ r.place }}</td>
+                <td data-label="Montant">{{ formatMontant(r.montant) }}</td>
+                <td data-label="Date et heure d'achat">{{ r.dateCreation | date:'dd/MM/yyyy à HH:mm' }}</td>
+                <td data-label="Statut"><span class="badge" [ngClass]="getStatutClass(r.statut)">{{ getStatutLabel(r.statut) }}</span></td>
               </tr>
-              <tr *ngIf="filtered().length === 0"><td colspan="7" class="empty-cell">Aucune réservation trouvée</td></tr>
+              <tr *ngIf="filtered().length === 0"><td colspan="9" class="empty-cell">Aucune réservation trouvée</td></tr>
             </tbody>
           </table>
         </div>
@@ -80,15 +85,15 @@ interface TrajetOption { id: number; label: string; }
     .form-control:focus { border-color: var(--primary, #1a73e8); box-shadow: 0 0 0 3px rgba(26,115,232,0.1); }
     .table-card { padding: 0; overflow: hidden; }
     .table-wrap { overflow-x: auto; }
-    .data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    .data-table th { text-align: left; padding: 14px 18px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-body, #f8f8f8); }
-    .data-table td { padding: 14px 18px; color: var(--text-primary); border-bottom: 1px solid var(--border-light, #e8eaed); }
-    .data-table tr:hover td { background: rgba(26,115,232,0.02); }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .data-table th { text-align: left; padding: 14px 10px; white-space: nowrap; color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.3px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-secondary, #f8f8f8); }
+    .data-table td { padding: 14px 10px; white-space: nowrap; color: var(--text-primary); border-bottom: 1px solid var(--border-light, #e8eaed); }
+    .data-table tr:hover td { background: var(--primary-light); }
     .badge { padding: 3px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; }
-    .badge-success { background: rgba(0,200,83,0.12); color: #00c853; }
-    .badge-warning { background: rgba(255,152,0,0.12); color: #ff9800; }
-    .badge-danger { background: rgba(244,67,54,0.12); color: #f44336; }
-    .badge-info { background: rgba(26,115,232,0.12); color: #1a73e8; }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success); }
+    .badge-warning { background: rgba(255,152,0,0.12); color: var(--warning); }
+    .badge-danger { background: rgba(244,67,54,0.12); color: var(--danger); }
+    .badge-info { background: rgba(26,115,232,0.12); color: var(--primary); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
     @media (max-width: 768px) { .filters-row { flex-direction: column; } }
   `],
@@ -105,13 +110,18 @@ export class ReservationsCompagnieComponent implements OnInit {
   dateTo = this.fb.control('');
   searchCtrl = this.fb.control('');
 
+  private searchValue = toSignal(this.searchCtrl.valueChanges.pipe(startWith('')), { initialValue: '' });
+  private trajetValue = toSignal(this.trajetFilter.valueChanges.pipe(startWith('')), { initialValue: '' });
+  private dateFromValue = toSignal(this.dateFrom.valueChanges.pipe(startWith('')), { initialValue: '' });
+  private dateToValue = toSignal(this.dateTo.valueChanges.pipe(startWith('')), { initialValue: '' });
+
   filtered = computed(() => {
     let list = this.reservations();
-    const q = (this.searchCtrl.value || '').toLowerCase();
-    const tf = this.trajetFilter.value;
-    const df = this.dateFrom.value;
-    const dt = this.dateTo.value;
-    if (q) list = list.filter(r => r.code.toLowerCase().includes(q) || r.passager.toLowerCase().includes(q));
+    const q = (this.searchValue() || '').trim().toLowerCase();
+    const tf = this.trajetValue();
+    const df = this.dateFromValue();
+    const dt = this.dateToValue();
+    if (q) list = list.filter(r => [r.code, r.passager, r.telephone, r.trajet, r.place].some(v => String(v).toLowerCase().includes(q)));
     if (tf) list = list.filter(r => r.trajetId === Number(tf));
     if (df) list = list.filter(r => r.dateCreation >= df);
     if (dt) list = list.filter(r => r.dateCreation <= dt + 'T23:59:59');
@@ -122,8 +132,9 @@ export class ReservationsCompagnieComponent implements OnInit {
     this.api.get<any[]>('/compagnie/reservations').subscribe({
       next: (data) => {
         this.reservations.set((data || []).map((r: any) => ({
-          id: r.id, code: r.code || '-', passager: r.passager || '-',
+          id: r.id, code: r.code || '-', passager: r.passager || '-', telephone: r.telephone || '-',
           trajet: r.trajet || '-', place: r.place || '-', montant: Number(r.montant ?? r.montantTotal ?? r.prix ?? 0),
+          dateDepartTrajet: r.dateDepart || '', heureDepartTrajet: r.heureDepart || '',
           dateCreation: r.dateReservation || '', statut: r.statut || 'CONFIRMEE', trajetId: r.trajetId,
         })));
         const seen = new Map<number, string>();
@@ -137,7 +148,7 @@ export class ReservationsCompagnieComponent implements OnInit {
   getStatutClass(s: string): string {
     if (s === 'CONFIRMEE' || s === 'PAYEE') return 'badge-success';
     if (s === 'EN_ATTENTE') return 'badge-warning';
-    if (s === 'ANNULEE') return 'badge-danger';
+    if (s === 'ANNULEE' || s === 'EXPIREE') return 'badge-danger';
     return 'badge-info';
   }
 
@@ -145,8 +156,17 @@ export class ReservationsCompagnieComponent implements OnInit {
     return `${montant.toLocaleString('fr-FR')} FCFA`;
   }
 
+  formatDepartTrajet(dateDepart: string, heureDepart?: string): string {
+    if (!dateDepart) return 'Horaire non renseigné';
+    const [date, time] = dateDepart.split('T');
+    const [year, month, day] = (date || '').split('-');
+    if (!year || !month || !day) return 'Horaire non renseigné';
+    const heure = (heureDepart || time || '').slice(0, 5);
+    return `${day}/${month}/${year}${heure ? ` à ${heure}` : ''}`;
+  }
+
   getStatutLabel(s: string): string {
-    const m: Record<string, string> = { CONFIRMEE: 'Confirmée', PAYEE: 'Payée', EN_ATTENTE: 'En attente', ANNULEE: 'Annulée' };
+    const m: Record<string, string> = { CONFIRMEE: 'Confirmée', PAYEE: 'Payée', EN_ATTENTE: 'En attente', EXPIREE: 'Expirée', ANNULEE: 'Annulée' };
     return m[s] || s;
   }
 }

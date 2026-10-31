@@ -270,12 +270,12 @@ Ouvrir le navigateur à l'adresse : **http://localhost:4200**
 ## Comptes de test
 
 | Rôle | Email | Mot de passe | Fonctionnalités |
-|------|-------|-------------|----------------|
+|------|-------|-------------|----------------| |    
 | Administrateur | admin@transsenegal.sn | Admin@123 /password | Dashboard, gestion gares/trajets/véhicules/chauffeurs/utilisateurs, contrôle billets |
-| Compagnie | contact@dakardemdikk.sn | Compagnie@123 | Dashboard, gestion trajets/véhicules/chauffeurs, réservations, scan billets |
-| Chauffeur | moussa.ndiaye@transsenegal.sn | Chauffeur@123 | Dashboard, mes trajets, GPS temps réel |
-| Chauffeur | ibrahima.diop@transsenegal.sn | Chauffeur@123 | Dashboard, mes trajets, GPS temps réel |
-| Passager | Créer via inscription | — | Recherche trajets, réservation, billets, suivi GPS, profil |
+| Compagnie | contact@dakardemdikk.sn | Compagnie@123 | Dashboard, gestion trajets/véhicules/chauffeurs, réservations, scan billets |  
+| Chauffeur | moussa.ndiaye@transsenegal.sn | Chauffeur@123 | Dashboard, mes trajets, GPS temps réel |        
+| Chauffeur | ibrahima.diop@transsenegal.sn | Chauffeur@123 | Dashboard, mes trajets, GPS temps réel |                                   
+| Passager | Créer via inscription | — | Recherche trajets, réservation, billets, suivi GPS, profil |       
 
 ## Données initialisées automatiquement
 
@@ -316,8 +316,9 @@ Au premier démarrage, le backend crée automatiquement :
 ### Administrateur
 - **Dashboard** : Statistiques générales (utilisateurs, trajets, revenus, graphiques Chart.js)
 - **Gestion des gares** : CRUD complet des gares routières avec coordonnées GPS
-- **Gestion des compagnies** : CRUD complet des compagnies
 - **Gestion des trajets** : CRUD de tous les trajets du système
+- **Gestion des véhicules** : CRUD de tous les véhicules
+- **Gestion des chauffeurs** : CRUD de tous les chauffeurs
 - **Gestion des utilisateurs** : Liste et gestion de tous les utilisateurs du système
 - **Carte des bus** : Vue cartographique de tous les bus en circulation
 
@@ -344,8 +345,6 @@ Au premier démarrage, le backend crée automatiquement :
 ### Compagnie (rôle COMPAGNIE)
 - `GET /api/compagnie/dashboard` — Statistiques compagnie
 - `GET /api/compagnie/trajets` — Trajets de la compagnie
-- `GET/POST/PUT/DELETE /api/admin/vehicules/**` — Gestion des véhicules
-- `GET/POST/PUT/DELETE /api/admin/chauffeurs/**` — Gestion des chauffeurs
 - `GET /api/compagnie/reservations` — Réservations de la compagnie
 - `POST /api/compagnie/scan` — Scanner un billet
 
@@ -357,8 +356,9 @@ Au premier démarrage, le backend crée automatiquement :
 ### Administrateur (rôle ADMINISTRATEUR)
 - `GET /api/admin/dashboard` — Statistiques générales
 - `GET/POST/PUT/DELETE /api/admin/gares/**` — Gestion des gares
-- `GET/POST/PUT/DELETE /api/admin/compagnies/**` — Gestion des compagnies
 - `GET/POST/PUT/DELETE /api/admin/trajets/**` — Gestion des trajets
+- `GET/POST/PUT/DELETE /api/admin/vehicules/**` — Gestion des véhicules
+- `GET/POST/PUT/DELETE /api/admin/chauffeurs/**` — Gestion des chauffeurs
 - `GET /api/admin/utilisateurs` — Liste des utilisateurs
 
 ### WebSocket
@@ -421,3 +421,4 @@ Vérifier le mot de passe dans `backend/src/main/resources/application.yml` corr
 Vérifier que le frontend tourne bien sur http://localhost:4200 (l'origine CORS autorisée).
 
 ---
+Stop-Process -Id (Get-NetTcpConnection -LocalPort 8080).OwningProcess -Force

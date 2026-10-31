@@ -45,7 +45,12 @@ import { NotificationService } from '../../../core/services/notification.service
             </div>
             <div class="form-group stagger-2 animate-fade-in-up">
               <label class="form-label">Mot de passe</label>
-              <input class="form-control" type="password" formControlName="motDePasse" placeholder="••••••••">
+              <div class="password-input-wrapper">
+                <input class="form-control" [type]="showPassword ? 'text' : 'password'" formControlName="motDePasse" placeholder="••••••••">
+                <button class="toggle-password" type="button" (click)="showPassword = !showPassword" [attr.aria-label]="showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'">
+                  <span class="material-icons">{{ showPassword ? 'visibility_off' : 'visibility' }}</span>
+                </button>
+              </div>
             </div>
             @if (error) {
               <div class="auth-error animate-scale-in">
@@ -97,6 +102,15 @@ import { NotificationService } from '../../../core/services/notification.service
     .auth-form-container { width: 100%; max-width: 420px; opacity: 0; }
     .auth-form-container h2 { font-family: var(--font-display); font-size: 1.75rem; font-weight: 700; margin-bottom: 4px; }
     .auth-subtitle { color: var(--text-secondary); margin-bottom: 32px; }
+    .password-input-wrapper { position: relative; }
+    .password-input-wrapper .form-control { padding-right: 48px; }
+    .toggle-password {
+      position: absolute; top: 50%; right: 12px; transform: translateY(-50%);
+      display: flex; align-items: center; justify-content: center; padding: 4px;
+      border: 0; background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .toggle-password:hover { color: var(--primary); }
+    .toggle-password .material-icons { font-size: 20px; }
     .auth-error {
       display: flex; align-items: center; gap: 8px; padding: 12px 16px;
       background: var(--danger-light); color: var(--danger); border-radius: var(--radius-sm);
@@ -118,6 +132,7 @@ export class LoginComponent {
   form: FormGroup;
   loading = false;
   error = '';
+  showPassword = false;
 
   constructor(
     private fb: FormBuilder,

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { NotificationService } from '../../../core/services/notification.service';
+import { ReservationHoldService } from '../../../core/services/reservation-hold.service';
 
 const API = 'http://localhost:8080/api';
 
@@ -25,7 +26,7 @@ const API = 'http://localhost:8080/api';
                   <div class="trip-dot"></div>
                   <div>
                     <div class="trip-city">{{trajet.gareDepart?.ville}}</div>
-                    <div class="trip-gare">{{trajet.gareDepart?.nom}} - {{trajet.heureDepart}}</div>
+                    <div class="trip-gare">{{trajet.gareDepart?.nom}} - {{trajet.heureDepart | slice:0:5}}</div>
                   </div>
                 </div>
                 <div class="trip-connector">
@@ -42,9 +43,18 @@ const API = 'http://localhost:8080/api';
                 </div>
               </div>
               <div class="trip-meta">
-                <span><span class="material-icons">event</span>{{trajet.dateDepart | date:'dd MMM yyyy'}}</span>
+                <span><span class="material-icons">event</span>{{trajet.dateDepart | date:'d MMM yyyy'}}</span>
                 <span><span class="material-icons">schedule</span>{{trajet.dureeEstimee || 0}} min</span>
-                <span class="trip-company"><span class="material-icons">business</span>{{trajet.compagnie?.nomCompagnie || 'Compagnie'}}</span>
+                <div class="trip-company">
+                  <div class="company-name-row">
+                    <span class="material-icons">business</span>
+                    <span>{{trajet.compagnie?.nomCompagnie || 'Compagnie'}}</span>
+                  </div>
+                  <a *ngIf="getCompagnieTelephone()" [href]="'tel:' + getCompagnieTelephone()" class="company-phone-sub">
+                    <span class="material-icons">call</span>
+                    <span>{{getCompagnieTelephone()}}</span>
+                  </a>
+                </div>
               </div>
             </div>
 
@@ -59,12 +69,12 @@ const API = 'http://localhost:8080/api';
               <div class="bus-container">
                 <div class="bus-driver">
                   <span class="material-icons">drive_eta</span>
-                  <span>{{trajet.chauffeur ? trajet.chauffeur.prenom + ' ' + trajet.chauffeur.nom : 'Chauffeur non affecté'}}<small *ngIf="trajet.chauffeur"> - Permis {{trajet.chauffeur.numeroPermis}} - Téléphone {{trajet.chauffeur.telephone}}</small></span>
+                  <span>{{trajet.chauffeur ? (trajet.chauffeur.prenom + ' ' + trajet.chauffeur.nom) : 'Chauffeur non affecté'}}<small *ngIf="trajet.chauffeur?.telephone"> · Téléphone {{trajet.chauffeur.telephone}}</small></span>
                 </div>
                 <div class="bus-aisle"></div>
-                <div class="seat-grid">
+                    <div class="seat-grid">
                   @for (place of places; track place.id; let i = $index) {
-                      @if (i % 6 === 3) { <div class="seat-aisle"></div> }
+                      @if (i % 10 === 5) { <div class="seat-aisle"></div> }
                     <div
                       class="seat"
                       [class]="getSeatClass(place)"
@@ -89,7 +99,7 @@ const API = 'http://localhost:8080/api';
                 <span>Place</span><span>{{selectedSeat ? '#' + selectedSeat.numero : '-'}}</span>
               </div>
               <hr>
-              <div class="summary-row total"><span>Total</span><span>{{trajet.prix || 0}} F CFA</span></div>
+              <div class="summary-row total"><span>Total</span><span>{{(trajet.prix || 0) | number:'1.0-0'}} FCFA</span></div>
               <button class="btn btn-primary btn-block btn-lg" [disabled]="!selectedSeat || reserving" (click)="confirmer()">
                 @if (reserving) { <span class="spinner spinner-sm" style="border-color:rgba(255,255,255,.3);border-top-color:#fff;"></span> }
                 @else { Procéder au paiement }
@@ -118,10 +128,15 @@ const API = 'http://localhost:8080/api';
     .trip-connector { display: flex; flex-direction: column; align-items: center; gap: 4px; flex-shrink: 0; }
     .trip-line { width: 40px; height: 2px; background: var(--border); }
     .trip-connector .material-icons { color: var(--primary); font-size: 24px; }
-    .trip-meta { display: flex; gap: 24px; flex-wrap: wrap; }
+    .trip-meta { display: flex; gap: 24px; flex-wrap: wrap; align-items: center; }
     .trip-meta > span { display: flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--text-secondary); }
     .trip-meta .material-icons { font-size: 18px; color: var(--primary); }
-    .trip-company { margin-left: auto; }
+    .trip-company { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+    .company-name-row { display: flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--text-secondary); }
+    .company-name-row .material-icons { font-size: 18px; color: var(--primary); }
+    .company-phone-sub { display: inline-flex; align-items: center; gap: 4px; font-size: 0.813rem; font-weight: 600; color: var(--primary); text-decoration: none; transition: opacity 0.2s; }
+    .company-phone-sub:hover { text-decoration: underline; opacity: 0.85; }
+    .company-phone-sub .material-icons { font-size: 15px; color: var(--primary); }
     .seat-section { padding: 28px; }
     .seat-section h3 { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: 1.125rem; margin-bottom: 20px; }
     .seat-section h3 .material-icons { color: var(--primary); }
@@ -132,13 +147,13 @@ const API = 'http://localhost:8080/api';
     .legend-dot.reservee { background: var(--primary-light); border: 2px solid var(--primary); }
     .legend-dot.occupee { background: var(--bg-primary); border: 2px solid var(--border); }
     .legend-dot.selected { background: var(--primary); border: 2px solid var(--primary); }
-    .bus-container { width: 100%; max-width: 760px; margin: 0 auto; }
+    .bus-container { width: 100%; max-width: 760px; margin: 0 auto; overflow-x: auto; }
     .bus-driver { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--bg-primary); border-radius: var(--radius-sm) var(--radius-sm) 0 0; font-size: 0.875rem; color: var(--text-secondary); }
     .bus-driver .material-icons { color: var(--text-muted); }
     .bus-driver small { margin-left: 4px; color: var(--text-muted); }
     .bus-aisle { height: 8px; background: var(--border); margin: 0 28px; }
-    .seat-grid { display: grid; width: 100%; box-sizing: border-box; grid-template-columns: repeat(3, minmax(0, 1fr)) 32px repeat(3, minmax(0, 1fr)); column-gap: 10px; row-gap: 10px; align-items: center; padding: 20px 24px; background: var(--bg-primary); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
-    .seat { width: 100%; height: 56px; min-height: 0; border-radius: 11px 11px 6px 6px; box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.08); }
+    .seat-grid { display: grid; width: 100%; min-width: 468px; box-sizing: border-box; grid-template-columns: repeat(5, 44px) 12px repeat(5, 44px); justify-content: center; column-gap: 4px; row-gap: 10px; align-items: center; padding: 20px 2px; background: var(--bg-primary); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+    .seat { width: 44px; height: 56px; min-height: 0; border-radius: 11px 11px 6px 6px; box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.08); }
     .seat-grid .seat-aisle { width: 100%; height: 100%; margin: 0; background: transparent; }
     .seat-aisle-in-grid { visibility: hidden; }
     .no-seats { padding: 24px; text-align: center; color: var(--text-secondary); }
@@ -155,8 +170,8 @@ const API = 'http://localhost:8080/api';
       .summary-card { position: static; }
     }
     @media (max-width: 600px) {
-      .seat-grid { grid-template-columns: repeat(3, minmax(36px, 1fr)) 14px repeat(3, minmax(36px, 1fr)); column-gap: 5px; row-gap: 8px; padding: 16px 8px; }
-      .seat { width: auto; height: 56px; }
+      .seat-grid { grid-template-columns: repeat(5, 44px) 12px repeat(5, 44px); column-gap: 4px; row-gap: 8px; padding: 16px 2px; }
+      .seat { width: 44px; height: 56px; }
       .seat { font-size: 0.75rem; }
     }
   `]
@@ -165,6 +180,8 @@ export class ReservationComponent implements OnInit {
   trajet: any;
   places: any[] = [];
   selectedSeat: any;
+  private activeHoldId: number | null = null;
+  private pendingHold: any = null;
   loading = true;
   reserving = false;
 
@@ -172,22 +189,59 @@ export class ReservationComponent implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private http: HttpClient,
-    private ns: NotificationService
+    private ns: NotificationService,
+    private reservationHold: ReservationHoldService
   ) {}
 
   ngOnInit(): void {
     const id = this.route.snapshot.params['trajetId'];
     this.http.get<any>(`${API}/trajets/${id}`).subscribe({
-      next: (data) => { this.trajet = data; this.loadPlaces(id); },
+      next: (data) => {
+        this.trajet = data;
+        this.loadPlaces(id);
+        this.restorePendingReservation(Number(id));
+      },
       error: () => { this.loading = false; this.ns.error('Trajet introuvable'); }
     });
   }
 
   loadPlaces(trajetId: number): void {
     this.http.get<any[]>(`${API}/trajets/${trajetId}/places`).subscribe({
-      next: (data) => { this.places = data; this.loading = false; },
+      next: (data) => {
+        this.places = data;
+        this.loading = false;
+        this.restoreSelectedSeat();
+      },
       error: () => { this.loading = false; }
     });
+  }
+
+  private restorePendingReservation(trajetId: number): void {
+    const reservationId = this.reservationHold.currentReservationId();
+    if (!reservationId) return;
+
+    this.http.get<any>(`${API}/reservations/${reservationId}`).subscribe({
+      next: (reservation) => {
+        const active = reservation.trajet?.id === trajetId
+          && reservation.statut === 'EN_ATTENTE'
+          && reservation.dateExpiration
+          && new Date(reservation.dateExpiration).getTime() > Date.now();
+        if (!active) {
+          this.reservationHold.clear();
+          return;
+        }
+
+        this.activeHoldId = reservation.id;
+        this.pendingHold = reservation;
+        this.restoreSelectedSeat();
+      },
+      error: () => this.reservationHold.clear(),
+    });
+  }
+
+  private restoreSelectedSeat(): void {
+    if (!this.activeHoldId || this.places.length === 0 || !this.pendingHold) return;
+    this.selectedSeat = this.places.find(place => place.id === this.pendingHold.place.id);
   }
 
   getSeatClass(place: any): string {
@@ -198,21 +252,47 @@ export class ReservationComponent implements OnInit {
   }
 
   selectSeat(place: any): void {
+    if (this.activeHoldId && this.pendingHold?.dateExpiration
+        && new Date(this.pendingHold.dateExpiration).getTime() > Date.now()) {
+      if (place.id !== this.selectedSeat?.id) {
+        this.ns.info('Votre place est retenue pendant 10 minutes. Reprenez le paiement pour la conserver.');
+      }
+      return;
+    }
     if (place.statut !== 'LIBRE') return;
     this.selectedSeat = place;
   }
 
-    confirmer(): void {
+  confirmer(): void {
     if (!this.selectedSeat) return;
+    if (this.activeHoldId && this.pendingHold?.dateExpiration
+        && new Date(this.pendingHold.dateExpiration).getTime() > Date.now()) {
+      this.router.navigate(['/passager/paiement', this.activeHoldId]);
+      return;
+    }
+
+    this.activeHoldId = null;
+    this.pendingHold = null;
     this.reserving = true;
     this.http.post<any>(`${API}/reservations`, {
       trajetId: this.trajet.id,
       placeId: this.selectedSeat.id,
       moyenPaiement: 'WAVE'
     }).subscribe({
-      next: (res) => { this.ns.success('Réservation créée !'); this.router.navigate(['/passager/paiement', res.id]); },
+      next: (res) => {
+        this.activeHoldId = res.id;
+        this.pendingHold = res;
+        this.reservationHold.remember(res.id);
+        this.ns.success('Place retenue provisoirement pendant 10 minutes');
+        this.router.navigate(['/passager/paiement', res.id]);
+      },
       error: (e) => { this.ns.error(e.error?.message || 'Erreur'); this.reserving = false; }
     });
   }
+
+  getCompagnieTelephone(): string {
+    return (this.trajet?.compagnie?.telephone || this.trajet?.telephoneCompagnie || '').trim();
+  }
+
   goBack(): void { this.router.navigate(['/passager/recherche']); }
 }

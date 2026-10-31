@@ -22,7 +22,7 @@
         <div style="display:flex; align-items:center; gap:12px; margin-top:8px;">
           <span class="badge" [class]="getStatutClass(t.statut)">{{ t.statut }}</span>
           <span style="font-size:13px; color:var(--text-secondary);">{{ t.dateDepart | date:'dd MMM yyyy' }}</span>
-          <a *ngIf="t.statut === 'EN_COURS'" class="btn btn-sm btn-primary" style="margin-left:auto;" routerLink="/chauffeur/gps">
+          <a *ngIf="t.statut === 'EN_COURS'" class="btn btn-sm btn-primary" style="margin-left:auto;" [routerLink]="['/chauffeur/gps', t.id]">
             <span class="material-icons">my_location</span> GPS
           </a>
         </div>

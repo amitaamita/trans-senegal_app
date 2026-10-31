@@ -1,6 +1,8 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { catchError, debounceTime, distinctUntilChanged, filter, map, of, switchMap } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
@@ -17,7 +19,7 @@ interface Gare {
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
         <div>
-          <h1 class="page-title">🚉 Gestion des gares</h1>
+          <h1 class="page-title"><span class="material-icons page-title-icon">location_on</span>Gestion des gares</h1>
           <p class="page-subtitle">Gérez les gares routières</p>
         </div>
         <button class="btn btn-primary" (click)="openModal()">
@@ -33,21 +35,25 @@ interface Gare {
       <!-- Table -->
       <div class="card table-card stagger-3 animate-fade-in-up" style="opacity:0">
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table table-mobile-cards">
             <thead>
               <tr><th>Nom</th><th>Ville</th><th>Adresse</th><th>Latitude</th><th>Longitude</th><th>Actions</th></tr>
             </thead>
             <tbody>
               <tr *ngFor="let g of filtered(); let i = index"
                   [class]="'stagger-' + ((i % 4) + 2) + ' animate-fade-in-up'" style="opacity:0">
-                <td><strong>{{ g.nom }}</strong></td>
-                <td>{{ g.ville }}</td>
-                <td>{{ g.adresse }}</td>
-                <td>{{ g.latitude }}</td>
-                <td>{{ g.longitude }}</td>
-                <td class="actions-cell">
-                  <button class="btn-icon" (click)="openModal(g)" title="Modifier">✏️</button>
-                  <button class="btn-icon btn-danger" (click)="deleteGare(g.id)" title="Supprimer">🗑️</button>
+                <td data-label="Nom"><strong>{{ g.nom }}</strong></td>
+                <td data-label="Ville">{{ g.ville }}</td>
+                <td data-label="Adresse">{{ g.adresse }}</td>
+                <td data-label="Latitude">{{ g.latitude | number:'1.4-4' }}</td>
+                <td data-label="Longitude">{{ g.longitude | number:'1.4-4' }}</td>
+                <td class="actions-cell" data-label="Actions">
+                  <button class="btn-icon" (click)="openModal(g)" title="Modifier la gare" aria-label="Modifier la gare">
+                    <span class="material-icons">edit</span>
+                  </button>
+                  <button class="btn-icon btn-danger" (click)="deleteGare(g.id)" title="Supprimer la gare" aria-label="Supprimer la gare">
+                    <span class="material-icons">delete</span>
+                  </button>
                 </td>
               </tr>
               <tr *ngIf="filtered().length === 0"><td colspan="6" class="empty-cell">Aucune gare trouvée</td></tr>
@@ -61,9 +67,9 @@ interface Gare {
         <div class="modal-content animate-scale-in" (click)="$event.stopPropagation()">
           <div class="modal-header">
             <h3>{{ editId ? 'Modifier la gare' : 'Nouvelle gare' }}</h3>
-            <button class="btn-close" (click)="closeModal()">✕</button>
+            <button class="btn-close" (click)="closeModal()" title="Fermer" aria-label="Fermer"><span class="material-icons">close</span></button>
           </div>
-          <form (ngSubmit)="save()" class="modal-form">
+          <form (submit)="$event.preventDefault(); save()" class="modal-form">
             <div [formGroup]="form" *ngIf="editId">
               <div class="form-row">
                 <div class="form-group">
@@ -95,7 +101,7 @@ interface Gare {
               <div class="batch-row" *ngFor="let row of rows.controls; let i = index" [formGroup]="row">
                 <div class="batch-row-header">
                   <span class="batch-row-title">Gare {{ i + 1 }}</span>
-                  <button type="button" class="btn-icon btn-danger" *ngIf="rows.length > 1" (click)="removeRow(i)" title="Supprimer cette ligne">🗑️</button>
+                  <button type="button" class="btn-icon btn-danger" *ngIf="rows.length > 1" (click)="removeRow(i)" title="Supprimer cette ligne" aria-label="Supprimer cette ligne"><span class="material-icons">delete</span></button>
                 </div>
                 <div class="form-row">
                   <div class="form-group">
@@ -148,25 +154,27 @@ interface Gare {
     .table-card { padding: 0; overflow: hidden; }
     .table-wrap { overflow-x: auto; }
     .data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    .data-table th { text-align: left; padding: 14px 18px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-body, #f8f8f8); }
+    .data-table th { text-align: left; padding: 14px 18px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-secondary); }
     .data-table td { padding: 14px 18px; color: var(--text-primary); border-bottom: 1px solid var(--border-light, #e8eaed); }
     .data-table tr:hover td { background: rgba(26,115,232,0.02); }
     .actions-cell { white-space: nowrap; }
-    .btn-icon { background: none; border: none; cursor: pointer; padding: 6px 8px; border-radius: 8px; font-size: 16px; transition: all 0.2s; }
-    .btn-icon:hover { background: var(--bg-body, #f0f0f0); }
-    .btn-icon.btn-danger:hover { background: rgba(244,67,54,0.1); }
+    .btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; background: none; border: none; cursor: pointer; border-radius: 10px; color: var(--text-secondary); transition: all 0.2s; }
+    .btn-icon .material-icons { font-size: 20px; }
+    .btn-icon:hover { background: var(--bg-body); color: var(--primary); }
+    .btn-icon.btn-danger { color: var(--danger); background: none; }
+    .btn-icon.btn-danger:hover { background: var(--danger-light); color: var(--danger); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
-    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }
     .modal-content { background: var(--bg-card, #fff); border-radius: 20px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 64px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 24px 28px; border-bottom: 1px solid var(--border-light, #e8eaed); }
     .modal-header h3 { margin: 0; font-size: 18px; font-weight: 700; color: var(--text-primary); }
-    .btn-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-muted); padding: 4px 8px; border-radius: 8px; }
-    .btn-close:hover { background: var(--bg-body, #f0f0f0); }
+    .btn-close { display: inline-flex; background: none; border: none; cursor: pointer; color: var(--text-muted); padding: 4px; border-radius: 8px; }
+    .btn-close:hover { background: var(--bg-elevated, #f0f0f0); }
     .modal-form { padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
     .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .form-group { display: flex; flex-direction: column; gap: 6px; }
     .form-group label { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
-    .form-control { padding: 12px 16px; border-radius: 12px; border: 1.5px solid var(--border-light, #e8eaed); background: var(--bg-body, #f5f5f5); color: var(--text-primary); font-size: 14px; outline: none; transition: all 0.2s; }
+    .form-control { padding: 12px 16px; border-radius: 12px; border: 1.5px solid var(--border, #e8eaed); background: var(--bg-secondary, #f5f5f5); color: var(--text-primary); font-size: 14px; outline: none; transition: all 0.2s; }
     .form-control:focus { border-color: var(--primary, #1a73e8); box-shadow: 0 0 0 3px rgba(26,115,232,0.1); }
     .modal-actions { display: flex; gap: 12px; justify-content: flex-end; padding-top: 8px; }
     .batch-rows { display: flex; flex-direction: column; gap: 18px; }
@@ -177,10 +185,12 @@ interface Gare {
     .mini-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; vertical-align: middle; margin-right: 6px; }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (max-width: 768px) { .page-header { flex-direction: column; align-items: flex-start; gap: 16px; } .form-row { grid-template-columns: 1fr; } }
+    @media (max-width: 768px) { .data-table.table-mobile-cards td.actions-cell { justify-content: flex-end; gap: 4px; } .data-table.table-mobile-cards td.actions-cell::before { margin-right: auto; } }
   `],
 })
 export class GestionGaresComponent implements OnInit {
   private api = inject(ApiService);
+  private http = inject(HttpClient);
   private fb = inject(FormBuilder);
   private notify = inject(NotificationService);
 
@@ -205,10 +215,25 @@ export class GestionGaresComponent implements OnInit {
   }
 
   private createRow(): FormGroup {
-    return this.fb.group({
+    const row = this.fb.group({
       nom: ['', Validators.required], ville: ['', Validators.required],
       adresse: [''], latitude: [0], longitude: [0],
     });
+    row.valueChanges.pipe(
+      map(v => `${v.adresse || ''}, ${v.ville || ''}`.trim()),
+      distinctUntilChanged(),
+      debounceTime(800),
+      filter(() => !!row.value.ville && !row.controls['latitude'].dirty && !row.controls['longitude'].dirty),
+      switchMap(q => this.http.get<{ lat: string; lon: string }[]>(
+        'https://nominatim.openstreetmap.org/search',
+        { params: { format: 'json', limit: '1', countrycodes: 'sn', q } }
+      ).pipe(catchError(() => of([])))),
+    ).subscribe(res => {
+      if (res.length) {
+        row.patchValue({ latitude: +res[0].lat, longitude: +res[0].lon }, { emitEvent: false });
+      }
+    });
+    return row;
   }
 
   addRow(): void { this.rows.push(this.createRow()); }
@@ -239,11 +264,23 @@ export class GestionGaresComponent implements OnInit {
 
   closeModal(): void { this.showModal = false; this.editId = null; }
 
+  private normalizeCoords(val: any): any {
+    const copy = { ...val };
+    if (typeof copy.latitude === 'number' && copy.latitude < 0 && Math.abs(copy.latitude) >= 11 && Math.abs(copy.latitude) <= 18) {
+      copy.latitude = Math.abs(copy.latitude);
+    }
+    if (typeof copy.longitude === 'number' && copy.longitude > 0 && copy.longitude >= 11 && copy.longitude <= 18) {
+      copy.longitude = -Math.abs(copy.longitude);
+    }
+    return copy;
+  }
+
   save(): void {
     if (this.editId) {
       if (this.form.invalid) return;
       this.saving.set(true);
-      this.api.put(`/gares/${this.editId}`, this.form.value).subscribe({
+      const payload = this.normalizeCoords(this.form.value);
+      this.api.put(`/gares/${this.editId}`, payload).subscribe({
         next: () => { this.saving.set(false); this.closeModal(); this.loadGares(); this.notify.success('Gare modifiée'); },
         error: (e) => { this.saving.set(false); console.error('Erreur gare:', e); this.notify.error(e?.error?.details ? JSON.stringify(e.error.details) : e?.error?.message || "Erreur lors de l'enregistrement"); },
       });
@@ -256,7 +293,7 @@ export class GestionGaresComponent implements OnInit {
     }
 
     this.saving.set(true);
-    const items = this.rows.controls.map((c) => c.value);
+    const items = this.rows.controls.map((c) => this.normalizeCoords(c.value));
     let done = 0;
     let failed = 0;
     items.forEach((item) => {

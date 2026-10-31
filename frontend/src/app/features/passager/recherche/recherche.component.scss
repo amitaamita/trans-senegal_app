@@ -21,6 +21,11 @@
   gap: 16px;
 }
 
+.btn.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 @media (max-width: 768px) {
   .search-form-row {
     flex-direction: column;

@@ -1,5 +1,7 @@
 import { Component, OnInit, AfterViewInit, inject, signal, OnDestroy } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
+import { RouterModule } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { WebsocketService, PositionMessage } from '../../../core/services/websocket.service';
 import { NotificationService } from '../../../core/services/notification.service';
@@ -10,21 +12,54 @@ interface AdminDashboard {
   totalTrajets: number;
   totalReservations: number;
   revenus: number;
+  countAdmin?: number;
+  countCompagnie?: number;
+  countChauffeur?: number;
+  countPassager?: number;
+  trajetsPlanifies?: number;
+  trajetsEnCours?: number;
+  trajetsTermines?: number;
+  billetsValides?: number;
+  billetsUtilises?: number;
+  billetsExpirees?: number;
+  billetsAnnules?: number;
+  transactionsEffectuees?: number;
+  transactionsEchouees?: number;
+  totalGares?: number;
+  totalVehicules?: number;
+  totalChauffeurs?: number;
+  totalCompagnies?: number;
 }
 
 interface Activity {
-  id: number; type: string; message: string; date: string;
+  id: number; type: string; message: string; dateCreation: string;
+  utilisateurEmail?: string;
+  utilisateurNom?: string;
+}
+
+interface BusActif {
+  trajetId: number;
+  trajetCode: string;
+  villeDepart: string;
+  villeArrivee: string;
+  compagnie: string;
+  chauffeur: string;
+  vehicule: string;
+  latitude: number;
+  longitude: number;
+  timestamp: string;
+  enMouvement: boolean;
 }
 
 @Component({
   selector: 'app-dashboard-admin',
   standalone: true,
-  imports: [CommonModule, DatePipe],
+  imports: [CommonModule, DatePipe, RouterModule],
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
         <div>
-          <h1 class="page-title">🏛️ Administration</h1>
+          <h1 class="page-title"><span class="material-icons page-title-icon">admin_panel_settings</span>Administration</h1>
           <p class="page-subtitle">Vue d'ensemble du système Trans Sénégal</p>
         </div>
       </div>
@@ -32,36 +67,32 @@ interface Activity {
       <!-- Stat Cards -->
       <div class="stats-grid">
         <div class="stat-card stagger-2 animate-fade-in-up" style="opacity:0">
-          <div class="stat-icon-wrap" style="background:rgba(26,115,232,0.1);color:#1a73e8;">👥</div>
+          <div class="stat-icon-wrap" style="background:rgba(26,115,232,0.12);color:#1a73e8;"><span class="material-icons">group</span></div>
           <div class="stat-info">
-            <div class="stat-value">{{ stats().totalUtilisateurs }}</div>
+            <div class="stat-value">{{ stats().totalUtilisateurs | number:'1.0-0' }}</div>
             <div class="stat-label">Utilisateurs</div>
           </div>
-          <div class="stat-trend up">↑ 12%</div>
         </div>
         <div class="stat-card stagger-3 animate-fade-in-up" style="opacity:0">
-          <div class="stat-icon-wrap" style="background:rgba(0,200,83,0.1);color:#00c853;">🛣️</div>
+          <div class="stat-icon-wrap" style="background:rgba(0,200,83,0.12);color:#00c853;"><span class="material-icons">route</span></div>
           <div class="stat-info">
-            <div class="stat-value">{{ stats().totalTrajets }}</div>
+            <div class="stat-value">{{ stats().totalTrajets | number:'1.0-0' }}</div>
             <div class="stat-label">Trajets</div>
           </div>
-          <div class="stat-trend up">↑ 8%</div>
         </div>
         <div class="stat-card stagger-4 animate-fade-in-up" style="opacity:0">
-          <div class="stat-icon-wrap" style="background:rgba(255,152,0,0.1);color:#ff9800;">🎫</div>
+          <div class="stat-icon-wrap" style="background:rgba(255,152,0,0.12);color:#ff9800;"><span class="material-icons">confirmation_number</span></div>
           <div class="stat-info">
-            <div class="stat-value">{{ stats().totalReservations }}</div>
+            <div class="stat-value">{{ stats().totalReservations | number:'1.0-0' }}</div>
             <div class="stat-label">Réservations</div>
           </div>
-          <div class="stat-trend up">↑ 24%</div>
         </div>
         <div class="stat-card stagger-5 animate-fade-in-up" style="opacity:0">
-          <div class="stat-icon-wrap" style="background:rgba(156,39,176,0.1);color:#9c27b0;">💰</div>
+          <div class="stat-icon-wrap" style="background:rgba(156,39,176,0.12);color:#9c27b0;"><span class="material-icons">payments</span></div>
           <div class="stat-info">
             <div class="stat-value">{{ stats().revenus | number:'1.0-0' }}</div>
-            <div class="stat-label">Revenus (F CFA)</div>
+            <div class="stat-label">Revenus (FCFA)</div>
           </div>
-          <div class="stat-trend up">↑ 15%</div>
         </div>
       </div>
 
@@ -70,49 +101,83 @@ interface Activity {
         <!-- Live Map -->
         <div class="card map-card stagger-6 animate-fade-in-up" style="opacity:0">
           <div class="card-title-row">
-            <h3 class="card-title">🚌 Bus en temps réel</h3>
+            <h3 class="card-title"><span class="material-icons card-title-icon">directions_bus</span>Bus en temps réel</h3>
             <div class="live-dot"></div>
             <span class="live-text">LIVE</span>
+          </div>
+          <div class="bus-stats-row">
+            <div class="bus-stat-item">
+              <span class="bus-stat-label">Total</span>
+              <span class="bus-stat-value">{{ busCount() }}</span>
+            </div>
+            <div class="bus-stat-item moving">
+              <span class="bus-stat-label">En route</span>
+              <span class="bus-stat-value">{{ movingCount() }}</span>
+            </div>
+            <div class="bus-stat-item stopped">
+              <span class="bus-stat-label">À l'arrêt</span>
+              <span class="bus-stat-value">{{ stoppedCount() }}</span>
+            </div>
           </div>
           <div class="admin-map" id="admin-map"></div>
         </div>
 
         <!-- Bar Chart (CSS) -->
         <div class="card chart-card stagger-7 animate-fade-in-up" style="opacity:0">
-          <h3 class="card-title">Réservations par mois</h3>
+          <h3 class="card-title">Trajets par statut</h3>
           <div class="bar-chart">
-            <div class="bar-row" *ngFor="let m of monthlyData">
-              <span class="bar-label">{{ m.label }}</span>
-              <div class="bar-track"><div class="bar-fill" [style.width]="m.pct + '%'" [style.background]="m.pct > 70 ? '#1a73e8' : m.pct > 40 ? '#ff9800' : '#00c853'"></div></div>
-              <span class="bar-value">{{ m.value }}</span>
+            <div class="bar-row" *ngFor="let s of trajetsParStatut">
+              <span class="bar-label">{{ s.label }}</span>
+              <div class="bar-track"><div class="bar-fill" [style.width]="s.pct + '%'" [style.background]="s.color"></div></div>
+              <span class="bar-value">{{ s.value }}</span>
             </div>
           </div>
 
           <h3 class="card-title" style="margin-top:28px;">Utilisateurs par rôle</h3>
-          <div class="pie-chart">
-            <div class="pie-segment seg-admin" [style.flex]="roleData[0] + ' 0 0'"></div>
-            <div class="pie-segment seg-compagnie" [style.flex]="roleData[1] + ' 0 0'"></div>
-            <div class="pie-segment seg-chauffeur" [style.flex]="roleData[2] + ' 0 0'"></div>
-            <div class="pie-segment seg-passager" [style.flex]="roleData[3] + ' 0 0'"></div>
+          <div class="donut-chart" [style.background]="pieChartGradient">
+            <div class="donut-hole">
+              <span class="donut-total">{{ stats().totalUtilisateurs || 0 }}</span>
+              <span class="donut-sub">Total</span>
+            </div>
           </div>
           <div class="pie-legend">
-            <div class="legend-item"><span class="dot" style="background:#9c27b0;"></span> Admin ({{ roleData[0] }}%)</div>
-            <div class="legend-item"><span class="dot" style="background:#1a73e8;"></span> Compagnie ({{ roleData[1] }}%)</div>
-            <div class="legend-item"><span class="dot" style="background:#ff9800;"></span> Chauffeur ({{ roleData[2] }}%)</div>
-            <div class="legend-item"><span class="dot" style="background:#00c853;"></span> Passager ({{ roleData[3] }}%)</div>
+            <div class="legend-item">
+              <span class="dot" style="background:#9c27b0;"></span>
+              <span class="legend-label">Admin :</span>
+              <strong>{{ stats().countAdmin || 0 }}</strong>
+              <span class="legend-pct">({{ roleData[0] }}%)</span>
+            </div>
+            <div class="legend-item">
+              <span class="dot" style="background:#1a73e8;"></span>
+              <span class="legend-label">Compagnie :</span>
+              <strong>{{ stats().countCompagnie || 0 }}</strong>
+              <span class="legend-pct">({{ roleData[1] }}%)</span>
+            </div>
+            <div class="legend-item">
+              <span class="dot" style="background:#ff9800;"></span>
+              <span class="legend-label">Chauffeur :</span>
+              <strong>{{ stats().countChauffeur || 0 }}</strong>
+              <span class="legend-pct">({{ roleData[2] }}%)</span>
+            </div>
+            <div class="legend-item">
+              <span class="dot" style="background:#00c853;"></span>
+              <span class="legend-label">Passager :</span>
+              <strong>{{ stats().countPassager || 0 }}</strong>
+              <span class="legend-pct">({{ roleData[3] }}%)</span>
+            </div>
           </div>
         </div>
       </div>
 
       <!-- Recent Activity -->
       <div class="card activity-card stagger-8 animate-fade-in-up" style="opacity:0">
-        <h3 class="card-title">📋 Activité récente</h3>
+        <h3 class="card-title"><span class="material-icons card-title-icon">history</span>Activité récente</h3>
         <div class="activity-list">
           <div class="activity-item" *ngFor="let a of activities">
-            <div class="activity-icon">{{ getActivityIcon(a.type) }}</div>
+            <div class="activity-icon"><span class="material-icons">{{ getActivityIcon(a.type) }}</span></div>
             <div class="activity-info">
               <span class="activity-msg">{{ a.message }}</span>
-              <span class="activity-time">{{ a.date | date:'dd/MM/yyyy HH:mm' }}</span>
+              <span class="activity-time">{{ a.dateCreation | date:'dd/MM/yyyy HH:mm' }}</span>
             </div>
           </div>
           <div *ngIf="activities.length === 0" class="empty-cell">Aucune activité récente</div>
@@ -121,7 +186,7 @@ interface Activity {
     </div>
   `,
   styles: [`
-    .page-container { max-width: 1400px; margin: 0 auto; padding: 32px 24px; }
+    .page-container { max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
     .page-header { margin-bottom: 28px; }
     .page-title { font-size: 28px; font-weight: 800; color: var(--text-primary); margin: 0 0 8px 0; }
     .page-subtitle { font-size: 15px; color: var(--text-secondary); margin: 0; }
@@ -131,38 +196,70 @@ interface Activity {
     .stat-icon-wrap { width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0; }
     .stat-value { font-size: 26px; font-weight: 800; color: var(--text-primary); line-height: 1.1; }
     .stat-label { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
-    .stat-trend { position: absolute; top: 20px; right: 20px; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
-    .stat-trend.up { background: rgba(0,200,83,0.1); color: #00c853; }
+    .stat-icon-wrap .material-icons { font-size: 26px; }
     .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 28px; }
-    .map-card { padding: 20px; }
+    .map-card { padding: 20px; display: flex; flex-direction: column; }
     .card-title-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
-    .card-title { font-size: 16px; font-weight: 700; color: var(--text-primary); margin: 0 0 20px 0; }
+    .card-title { display: flex; align-items: center; font-size: 16px; font-weight: 700; color: var(--text-primary); margin: 0 0 20px 0; }
+    .card-title-icon { font-size: 20px; margin-right: 8px; color: var(--primary); }
     .card-title-row .card-title { margin-bottom: 0; }
     .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #f44336; animation: blink 1s ease infinite; }
     .live-text { font-size: 11px; font-weight: 800; color: #f44336; letter-spacing: 1px; }
     @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-    .admin-map { height: 340px; border-radius: 14px; overflow: hidden; }
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(37,99,235,0.7); }
+      70% { box-shadow: 0 0 0 12px rgba(37,99,235,0); }
+      100% { box-shadow: 0 0 0 0 rgba(37,99,235,0); }
+    }
+    .bus-stats-row { display: flex; gap: 12px; margin-bottom: 12px; }
+    .bus-stat-item {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      padding: 8px 12px; border-radius: 10px; background: var(--bg-primary, #f8fafc);
+      border: 1px solid var(--border-light, #f1f5f9);
+    }
+    .bus-stat-item.moving { background: var(--primary-light); border-color: rgba(var(--primary-rgb), 0.25); }
+    .bus-stat-item.moving .bus-stat-value { color: var(--primary); }
+    .bus-stat-item.stopped { background: var(--secondary-light); border-color: rgba(255, 152, 0, 0.3); }
+    .bus-stat-item.stopped .bus-stat-value { color: var(--secondary); }
+    .bus-stat-label { font-size: 11px; font-weight: 600; color: var(--text-secondary, #64748b); text-transform: uppercase; letter-spacing: 0.5px; }
+    .bus-stat-value { font-size: 18px; font-weight: 800; color: var(--text-primary, #0f172a); }
+    .admin-map { flex: 1; min-height: 300px; border-radius: 14px; overflow: hidden; }
     .chart-card { padding: 28px; }
     .bar-chart { display: flex; flex-direction: column; gap: 12px; }
     .bar-row { display: flex; align-items: center; gap: 10px; }
-    .bar-label { width: 34px; font-size: 13px; color: var(--text-muted); font-weight: 600; }
-    .bar-track { flex: 1; height: 10px; background: var(--bg-body, #f0f0f0); border-radius: 5px; overflow: hidden; }
+    .bar-track { flex: 1; height: 10px; background: var(--chart-track-bg, #e2e8f0); border-radius: 5px; overflow: hidden; }
     .bar-fill { height: 100%; border-radius: 5px; transition: width 1s ease; }
+    .bar-label { width: 80px; font-size: 13px; color: var(--text-secondary); flex-shrink: 0; }
     .bar-value { width: 30px; font-size: 13px; font-weight: 700; color: var(--text-primary); text-align: right; }
-    .pie-chart { width: 180px; height: 180px; border-radius: 50%; display: flex; overflow: hidden; box-shadow: inset 0 0 0 36px var(--bg-card, #fff); margin: 16px auto; }
-    .pie-segment { height: 100%; transition: flex 0.8s ease; }
-    .seg-admin { background: #9c27b0; }
-    .seg-compagnie { background: #1a73e8; }
-    .seg-chauffeur { background: #ff9800; }
-    .seg-passager { background: #00c853; }
-    .pie-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .donut-chart {
+      width: 190px; height: 190px; border-radius: 50%; display: flex;
+      align-items: center; justify-content: center; margin: 18px auto;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.12); transition: all 0.3s ease;
+      position: relative;
+    }
+    .donut-hole {
+      width: 120px; height: 120px; border-radius: 50%;
+      background: var(--bg-card, #fff); display: flex;
+      flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: inset 0 2px 6px rgba(0,0,0,0.08);
+    }
+    .donut-total { font-size: 26px; font-weight: 800; color: var(--text-primary); line-height: 1.1; }
+    .donut-sub { font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+    .pie-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 16px; }
     .legend-item { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+    .legend-item strong { color: var(--text-primary); font-weight: 700; }
+    .legend-pct { color: var(--text-muted); font-size: 12px; }
     .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
     .activity-card { padding: 24px; }
     .activity-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
     .activity-item { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 12px; transition: background 0.2s; }
     .activity-item:hover { background: var(--bg-body, #f5f5f5); }
-    .activity-icon { font-size: 24px; flex-shrink: 0; }
+    .activity-icon {
+      width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--primary-light); color: var(--primary);
+    }
+    .activity-icon .material-icons { font-size: 20px; }
     .activity-info { display: flex; flex-direction: column; gap: 2px; }
     .activity-msg { font-size: 14px; color: var(--text-primary); }
     .activity-time { font-size: 12px; color: var(--text-muted); }
@@ -177,23 +274,63 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
 
   stats = signal<AdminDashboard>({ totalUtilisateurs: 0, totalTrajets: 0, totalReservations: 0, revenus: 0 });
   activities: Activity[] = [];
-  roleData = [5, 15, 20, 60];
-  monthlyData = [
-    { label: 'Jan', value: 45, pct: 56 }, { label: 'Fév', value: 62, pct: 78 },
-    { label: 'Mar', value: 38, pct: 48 }, { label: 'Avr', value: 55, pct: 69 },
-    { label: 'Mai', value: 80, pct: 100 }, { label: 'Jun', value: 68, pct: 85 },
-  ];
+  roleData = [0, 0, 0, 0];
+
+  get trajetsParStatut(): { label: string; value: number; pct: number; color: string }[] {
+    const s = this.stats();
+    const lignes = [
+      { label: 'Planifiés', value: s.trajetsPlanifies || 0, color: '#1a73e8' },
+      { label: 'En cours', value: s.trajetsEnCours || 0, color: '#ff9800' },
+      { label: 'Terminés', value: s.trajetsTermines || 0, color: '#00c853' },
+    ];
+    const max = Math.max(1, ...lignes.map(l => l.value));
+    return lignes.map(l => ({ ...l, pct: Math.round((l.value / max) * 100) }));
+  }
+
+  buses = signal<BusActif[]>([]);
+  busCount = signal(0);
+  movingCount = signal(0);
+  stoppedCount = signal(0);
 
   private map: L.Map | null = null;
   private busMarkers: Map<number, L.Marker> = new Map();
+  private wsSub: Subscription | null = null;
+  private pollInterval: any = null;
 
   ngOnInit(): void {
     this.api.get<AdminDashboard>('/admin/dashboard').subscribe({
-      next: (data) => { if (data) this.stats.set(data); },
+      next: (data) => {
+        if (data) {
+          this.stats.set(data);
+          // Calculate role distribution from actual data
+          const total = (data.countAdmin || 0) + (data.countCompagnie || 0) + (data.countChauffeur || 0) + (data.countPassager || 0);
+          if (total > 0) {
+            this.roleData = [
+              Math.round(((data.countAdmin || 0) / total) * 100),
+              Math.round(((data.countCompagnie || 0) / total) * 100),
+              Math.round(((data.countChauffeur || 0) / total) * 100),
+              Math.round(((data.countPassager || 0) / total) * 100)
+            ];
+          }
+        }
+      },
       error: () => {},
     });
+    this.loadActivities();
     this.ws.connect();
-    this.loadActiveBuses();
+    this.loadBuses();
+
+    // Abonnement temps réel global aux positions de tous les bus
+    this.wsSub = this.ws.subscribeToAllPositions().subscribe({
+      next: (data) => {
+        if (!data || typeof data.trajetId !== 'number') return;
+        this.handleLivePosition(data);
+      }
+    });
+
+    // Rafraîchissement périodique toutes les 10 secondes
+    this.pollInterval = setInterval(() => this.loadBuses(false), 10000);
+    setInterval(() => this.loadActivities(), 30000); // Rafraîchir les activités toutes les 30 secondes
   }
 
   ngAfterViewInit(): void {
@@ -202,41 +339,220 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
 
   private initMap(): void {
     if (this.map) return;
-    this.map = L.map('admin-map').setView([14.5, -14.5], 7);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(this.map);
+    if (!document.getElementById('admin-map')) {
+      setTimeout(() => this.initMap(), 100);
+      return;
+    }
+    // Centre du Sénégal (près de Thiès/Diourbel)
+    this.map = L.map('admin-map').setView([14.5, -15.5], 8);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap - Trans-Sénégal'
+    }).addTo(this.map);
   }
 
-  private loadActiveBuses(): void {
-    this.api.get<any[]>('/trajets?statut=EN_COURS').subscribe({
+  loadBuses(showLoading = true): void {
+    this.api.get<BusActif[]>('/position/actives').subscribe({
       next: (data) => {
-        (data || []).forEach(t => {
-          if (t.dernierePosition) this.addBusMarker(t.id, t.dernierePosition.latitude, t.dernierePosition.longitude, t);
-        });
+        const list = data || [];
+        this.buses.set(list);
+        this.updateBusStats(list);
+        this.syncMarkers(list);
       },
       error: () => {},
     });
   }
 
-  private addBusMarker(id: number, lat: number, lng: number, data: any): void {
-    if (!this.map) return;
-    const icon = L.divIcon({
-      className: 'admin-bus-icon',
-      html: '<div style="font-size:24px;text-shadow:0 2px 6px rgba(0,0,0,0.3);">🚌</div>',
-      iconSize: [32, 32], iconAnchor: [16, 16],
+  private loadActivities(): void {
+    this.api.get<Activity[]>('/admin/activites').subscribe({
+      next: (data) => {
+        this.activities = data || [];
+      },
+      error: () => {},
     });
-    const marker = L.marker([lat, lng], { icon }).addTo(this.map);
-    marker.bindPopup(`<b>${data.villeDepart || ''} → ${data.villeArrivee || ''}</b><br/>Chauffeur: ${data.chauffeur?.nom || '-'}<br/>Compagnie: ${data.compagnie?.nom || '-'}`);
-    this.busMarkers.set(id, marker);
+  }
+
+  private updateBusStats(list: BusActif[]): void {
+    this.busCount.set(list.length);
+    this.movingCount.set(list.filter(b => b.enMouvement).length);
+    this.stoppedCount.set(list.filter(b => !b.enMouvement).length);
+  }
+
+  private syncMarkers(list: BusActif[]): void {
+    if (!this.map) return;
+    const currentIds = new Set(list.map(b => b.trajetId));
+
+    // Supprimer les marqueurs obsolètes
+    for (const [id, marker] of this.busMarkers) {
+      if (!currentIds.has(id)) {
+        marker.remove();
+        this.busMarkers.delete(id);
+      }
+    }
+
+    // Ajouter ou mettre à jour les marqueurs
+    list.forEach(b => this.updateOrAddMarker(b));
+
+    // Ajuster le zoom si des bus sont présents
+    if (list.length > 0 && this.busMarkers.size > 0) {
+      const group = L.featureGroup(Array.from(this.busMarkers.values()));
+      this.map.fitBounds(group.getBounds().pad(0.2));
+    }
+  }
+
+  private updateOrAddMarker(b: BusActif): void {
+    if (!this.map || typeof b.latitude !== 'number' || typeof b.longitude !== 'number') return;
+    const existingMarker = this.busMarkers.get(b.trajetId);
+
+    const iconHtml = `
+      <div style="position:relative;display:flex;flex-direction:column;align-items:center;">
+        <div style="
+          width: 36px; height: 36px; border-radius: 50%;
+          background: ${b.enMouvement ? '#2563eb' : '#f97316'};
+          display: flex; align-items: center; justify-content: center;
+          font-size: 18px; color: #fff;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+          border: 3px solid #ffffff;
+          ${b.enMouvement ? 'animation: pulse-ring 2s infinite;' : ''}
+        ">🚌</div>
+        <div style="
+          background: rgba(15,23,42,0.85); color: #fff;
+          font-size: 9px; font-weight: 700; padding: 2px 5px;
+          border-radius: 5px; margin-top: 2px; white-space: nowrap;
+          box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        ">${b.trajetCode || b.villeDepart}</div>
+      </div>
+    `;
+
+    const icon = L.divIcon({
+      className: 'live-bus-marker',
+      html: iconHtml,
+      iconSize: [40, 56],
+      iconAnchor: [20, 28]
+    });
+
+    const popupContent = `
+      <div style="min-width: 180px; padding: 4px; font-family: system-ui, sans-serif;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
+          <strong style="font-size:13px;color:#0f172a;">${b.villeDepart} → ${b.villeArrivee}</strong>
+          <span style="font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px;background:${b.enMouvement ? '#dcfce7;color:#15803d' : '#fee2e2;color:#b91c1c'}">
+            ${b.enMouvement ? 'EN ROUTE' : 'À L’ARRÊT'}
+          </span>
+        </div>
+        <div style="font-size:11px;color:#475569;margin-bottom:2px;">
+          🏢 <b>${b.compagnie || 'Trans-Sénégal'}</b>
+        </div>
+        <div style="font-size:11px;color:#475569;margin-bottom:2px;">
+          🧑‍✈️ Chauffeur: <b>${b.chauffeur || '-'}</b>
+        </div>
+        <div style="font-size:11px;color:#475569;margin-bottom:2px;">
+          🚐 Véhicule: <b>${b.vehicule || '-'}</b>
+        </div>
+        <div style="font-size:10px;color:#94a3b8;margin-top:5px;border-top:1px solid #f1f5f9;padding-top:3px;">
+          Dernière maj: ${b.timestamp ? new Date(b.timestamp).toLocaleTimeString('fr-FR') : 'Récent'}
+        </div>
+      </div>
+    `;
+
+    if (existingMarker) {
+      existingMarker.setLatLng([b.latitude, b.longitude]);
+      existingMarker.setIcon(icon);
+      existingMarker.setPopupContent(popupContent);
+    } else {
+      const marker = L.marker([b.latitude, b.longitude], { icon }).addTo(this.map);
+      marker.bindPopup(popupContent);
+      this.busMarkers.set(b.trajetId, marker);
+    }
+  }
+
+  private handleLivePosition(pos: any): void {
+    if (pos.type === 'STOPPED') {
+      const updated = this.buses().map(b => b.trajetId === pos.trajetId ? { ...b, enMouvement: false } : b);
+      this.buses.set(updated);
+      this.updateBusStats(updated);
+      const marker = this.busMarkers.get(pos.trajetId);
+      const bus = updated.find(b => b.trajetId === pos.trajetId);
+      if (marker && bus) this.updateOrAddMarker(bus);
+      return;
+    }
+
+    if (typeof pos.latitude !== 'number' || typeof pos.longitude !== 'number') return;
+
+    let found = false;
+    const updated = this.buses().map(b => {
+      if (b.trajetId === pos.trajetId) {
+        found = true;
+        return {
+          ...b,
+          latitude: pos.latitude,
+          longitude: pos.longitude,
+          timestamp: pos.timestamp || new Date().toISOString(),
+          enMouvement: true
+        };
+      }
+      return b;
+    });
+
+    if (!found) {
+      // Nouveau bus qui vient d'émettre
+      const newBus: BusActif = {
+        trajetId: pos.trajetId,
+        trajetCode: pos.trajetCode || `TRAJ-${pos.trajetId}`,
+        villeDepart: pos.villeDepart || 'Départ',
+        villeArrivee: pos.villeArrivee || 'Arrivée',
+        compagnie: pos.compagnie || 'Trans-Sénégal',
+        chauffeur: pos.chauffeur || 'Chauffeur',
+        vehicule: pos.vehicule || 'Bus',
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        timestamp: pos.timestamp || new Date().toISOString(),
+        enMouvement: true
+      };
+      updated.push(newBus);
+      this.updateOrAddMarker(newBus);
+    } else {
+      const bus = updated.find(b => b.trajetId === pos.trajetId)!;
+      this.updateOrAddMarker(bus);
+    }
+
+    this.buses.set(updated);
+    this.updateBusStats(updated);
   }
 
   getActivityIcon(type: string): string {
-    if (type === 'RESERVATION') return '🎫';
-    if (type === 'INSCRIPTION') return '👤';
-    if (type === 'TRAJET') return '🛣️';
-    return '📋';
+    if (type === 'RESERVATION') return 'confirmation_number';
+    if (type === 'INSCRIPTION') return 'person_add';
+    if (type === 'CONNEXION') return 'login';
+    if (type === 'TRAJET') return 'route';
+    if (type === 'COMPAGNIE') return 'business';
+    if (type === 'VEHICULE') return 'directions_bus';
+    if (type === 'PROFIL') return 'edit';
+    return 'event_note';
+  }
+
+  get pieChartGradient(): string {
+    const s = this.stats();
+    const admin = s.countAdmin || 0;
+    const comp = s.countCompagnie || 0;
+    const chauf = s.countChauffeur || 0;
+    const pass = s.countPassager || 0;
+    const total = admin + comp + chauf + pass;
+    if (!total) {
+      return 'conic-gradient(#e0e0e0 0% 100%)';
+    }
+    const pAdmin = (admin / total) * 100;
+    const pComp = pAdmin + (comp / total) * 100;
+    const pChauf = pComp + (chauf / total) * 100;
+    return `conic-gradient(
+      #9c27b0 0% ${pAdmin.toFixed(2)}%,
+      #1a73e8 ${pAdmin.toFixed(2)}% ${pComp.toFixed(2)}%,
+      #ff9800 ${pComp.toFixed(2)}% ${pChauf.toFixed(2)}%,
+      #00c853 ${pChauf.toFixed(2)}% 100%
+    )`;
   }
 
   ngOnDestroy(): void {
+    if (this.pollInterval) clearInterval(this.pollInterval);
+    if (this.wsSub) this.wsSub.unsubscribe();
     this.map?.remove();
     this.map = null;
   }

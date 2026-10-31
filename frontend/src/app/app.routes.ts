@@ -14,7 +14,7 @@ export const routes: Routes = [
       { path: '', loadComponent: () => import('./features/passager/dashboard-passager/dashboard-passager.component').then(m => m.DashboardPassagerComponent) },
       { path: 'recherche', loadComponent: () => import('./features/passager/recherche/recherche.component').then(m => m.RechercheComponent) },
       { path: 'reservation/:trajetId', loadComponent: () => import('./features/passager/reservation/reservation.component').then(m => m.ReservationComponent) },
-      { path: 'paiement/:reservationId', loadComponent: () => import('./features/passager/paiement/suivi.component').then(m => m.PaiementComponent) },
+      { path: 'paiement/:reservationId', loadComponent: () => import('./features/passager/paiement/paiement.component').then(m => m.PaiementComponent) },
       { path: 'billet/:id', loadComponent: () => import('./features/passager/billet/billet.component').then(m => m.BilletComponent) },
       { path: 'historique', loadComponent: () => import('./features/passager/historique/historique.component').then(m => m.HistoriqueComponent) },
       { path: 'suivi/:trajetId', loadComponent: () => import('./features/passager/suivi/suivi.component').then(m => m.SuiviComponent) },
@@ -42,7 +42,8 @@ export const routes: Routes = [
     children: [
       { path: '', loadComponent: () => import('./features/chauffeur/dashboard-chauffeur/dashboard-chauffeur.component').then(m => m.DashboardChauffeurComponent) },
       { path: 'trajets', loadComponent: () => import('./features/chauffeur/mes-trajets/mes-trajets.component').then(m => m.MesTrajetsComponent) },
-      { path: 'gps', loadComponent: () => import('./features/chauffeur/gps/gps.component').then(m => m.GpsComponent) },
+      { path: 'gps/:trajetId', loadComponent: () => import('./features/chauffeur/gps/gps.component').then(m => m.GpsComponent) },
+      { path: 'gps', redirectTo: '', pathMatch: 'full' },
       { path: 'profil', loadComponent: () => import('./features/passager/profil/profil.component').then(m => m.ProfilComponent) }
     ]
   },

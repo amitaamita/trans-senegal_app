@@ -1,17 +1,23 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ThemeService } from '../../../core/services/theme.service';
 import { NotificationService } from '../../../core/services/notification.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
   selector: 'app-profil',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule],
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
-        <h1 class="page-title">👤 Mon Profil</h1>
+        <h1 class="page-title"><span class="material-icons page-title-icon">person</span>Mon Profil</h1>
+        <a class="back-link" [routerLink]="homeRoute">
+          <span class="material-icons">arrow_back</span>
+          Retour
+        </a>
       </div>
 
       <div class="profile-grid">
@@ -23,7 +29,7 @@ import { NotificationService } from '../../../core/services/notification.service
           <h2 class="profile-name">{{ form.get('prenom')?.value }} {{ form.get('nom')?.value }}</h2>
           <p class="profile-email">{{ form.get('email')?.value }}</p>
           <div class="profile-badge">
-            <span class="badge badge-info">Passager</span>
+            <span class="badge badge-info">{{ roleLabel() }}</span>
           </div>
         </div>
 
@@ -50,7 +56,7 @@ import { NotificationService } from '../../../core/services/notification.service
               <input type="tel" formControlName="telephone" class="form-control" placeholder="+221 7X XXX XX XX" />
             </div>
             <button type="submit" class="btn btn-primary btn-block" [disabled]="form.invalid">
-              <span style="margin-right:6px;">💾</span> Enregistrer les modifications
+              <span class="material-icons">save</span> Enregistrer les modifications
             </button>
           </form>
         </div>
@@ -60,11 +66,11 @@ import { NotificationService } from '../../../core/services/notification.service
           <h3 class="card-title">Apparence</h3>
           <div class="theme-options">
             <div class="theme-option" [class.active]="currentTheme() === 'clair'" (click)="setTheme('clair')">
-              <div class="theme-icon">☀️</div>
+              <span class="material-icons theme-icon">light_mode</span>
               <span>Clair</span>
             </div>
             <div class="theme-option" [class.active]="currentTheme() === 'sombre'" (click)="setTheme('sombre')">
-              <div class="theme-icon">🌙</div>
+              <span class="material-icons theme-icon">dark_mode</span>
               <span>Sombre</span>
             </div>
           </div>
@@ -74,8 +80,10 @@ import { NotificationService } from '../../../core/services/notification.service
   `,
   styles: [`
     .page-container { max-width: 900px; margin: 0 auto; padding: 32px 24px; }
-    .page-header { margin-bottom: 32px; }
+    .page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 32px; }
     .page-title { font-size: 28px; font-weight: 800; color: var(--text-primary); margin: 0; }
+    .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--primary); text-decoration: none; font-weight: 600; white-space: nowrap; }
+    .back-link:hover { color: var(--primary-dark); }
     .profile-grid { display: grid; grid-template-columns: 280px 1fr; gap: 24px; }
     .profile-card { text-align: center; padding: 40px 24px; grid-row: span 2; display: flex; flex-direction: column; align-items: center; }
     .avatar-circle {
@@ -92,8 +100,8 @@ import { NotificationService } from '../../../core/services/notification.service
     .form-group { display: flex; flex-direction: column; gap: 6px; }
     .form-group label { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
     .form-control {
-      padding: 12px 16px; border-radius: 12px; border: 1.5px solid var(--border-light, #e8eaed);
-      background: var(--bg-body, #f5f5f5); color: var(--text-primary); font-size: 14px;
+      padding: 12px 16px; border-radius: 12px; border: 1.5px solid var(--border, #e8eaed);
+      background: var(--bg-secondary, #f5f5f5); color: var(--text-primary); font-size: 14px;
       transition: all 0.2s; outline: none;
     }
     .form-control:focus { border-color: var(--primary, #1a73e8); box-shadow: 0 0 0 3px rgba(26,115,232,0.1); }
@@ -105,7 +113,7 @@ import { NotificationService } from '../../../core/services/notification.service
     }
     .theme-option:hover { border-color: var(--primary, #1a73e8); transform: translateY(-2px); }
     .theme-option.active { border-color: var(--primary, #1a73e8); background: rgba(26,115,232,0.06); }
-    .theme-icon { font-size: 24px; }
+    .theme-icon { font-size: 24px; color: var(--primary); }
     .badge { padding: 4px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; }
     .badge-info { background: rgba(26,115,232,0.12); color: #1a73e8; }
     @media (max-width: 768px) {
@@ -117,9 +125,11 @@ import { NotificationService } from '../../../core/services/notification.service
 })
 export class ProfilComponent implements OnInit {
   private fb = inject(FormBuilder);
+  private authService = inject(AuthService);
   private themeService = inject(ThemeService);
   private notify = inject(NotificationService);
 
+  homeRoute = this.authService.getRoleRoute();
   currentTheme = signal<string>('clair');
   form = this.fb.group({
     nom: ['', Validators.required],
@@ -129,16 +139,24 @@ export class ProfilComponent implements OnInit {
   });
 
   initials = signal('U');
+  roleLabel = signal('Passager');
+
+  private readonly roleLabels: Record<string, string> = {
+    ADMINISTRATEUR: 'Administrateur', COMPAGNIE: 'Compagnie', CHAUFFEUR: 'Chauffeur', PASSAGER: 'Passager',
+  };
+
+  private applyUser(user: any): void {
+    this.form.patchValue({ nom: user.nom || '', prenom: user.prenom || '', email: user.email || '', telephone: user.telephone || '' });
+    this.initials.set(((user.prenom?.[0] || '') + (user.nom?.[0] || '')).toUpperCase() || 'U');
+    if (user.role) this.roleLabel.set(this.roleLabels[user.role] || user.role);
+  }
 
   ngOnInit(): void {
     const raw = localStorage.getItem('ts_user');
     if (raw) {
-      try {
-        const user = JSON.parse(raw);
-        this.form.patchValue({ nom: user.nom || '', prenom: user.prenom || '', email: user.email || '', telephone: user.telephone || '' });
-        this.initials.set(((user.prenom?.[0] || '') + (user.nom?.[0] || '')).toUpperCase() || 'U');
-      } catch { /* ignore */ }
+      try { this.applyUser(JSON.parse(raw)); } catch { /* ignore */ }
     }
+    this.authService.getProfile().subscribe({ next: (user) => this.applyUser(user) });
     this.currentTheme.set(this.themeService.getTheme());
   }
 
@@ -150,6 +168,13 @@ export class ProfilComponent implements OnInit {
 
   save(): void {
     if (this.form.invalid) return;
-    this.notify.success('Profil mis à jour avec succès !');
+    const v = this.form.getRawValue();
+    this.authService.updateProfile({ nom: v.nom!, prenom: v.prenom!, email: v.email!, telephone: v.telephone || '' }).subscribe({
+      next: (res) => {
+        this.applyUser({ ...res, telephone: v.telephone });
+        this.notify.success('Profil mis à jour avec succès !');
+      },
+      error: (e) => this.notify.error(e.error?.message || 'Erreur lors de la mise à jour du profil'),
+    });
   }
 }

@@ -9,16 +9,16 @@ interface Reservation {
   billetId?: number;
   code: string;
   statut: string;
-  prix: number;
-  numeroSiege: string;
-  dateCreation: string;
+  montantTotal: number;
+  dateReservation: string;
+  place: { numero: string };
   trajet: {
     id: number;
-    villeDepart: string;
-    villeArrivee: string;
+    gareDepart: { ville: string };
+    gareArrivee: { ville: string };
     dateDepart: string;
-    heureDepart: string;
-    nomCompagnie: string;
+    heureDepart?: string;
+    compagnie?: { nomCompagnie: string };
   };
 }
 
@@ -29,7 +29,7 @@ interface Reservation {
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
-        <h1 class="page-title">📋 Historique</h1>
+        <h1 class="page-title"><span class="material-icons page-title-icon">history</span>Historique</h1>
         <p class="page-subtitle">Vos réservations passées et à venir</p>
       </div>
 
@@ -48,10 +48,10 @@ interface Reservation {
 
       <!-- Empty State -->
       <div *ngIf="!loading() && filtered().length === 0" class="empty-state animate-fade-in-up" style="opacity:0">
-        <div class="empty-icon">📭</div>
+        <span class="material-icons empty-icon">inbox</span>
         <h3>Aucune réservation</h3>
         <p>{{ activeTab() === 'tous' ? 'Vous n\'avez pas encore de réservation' : 'Aucune réservation dans cette catégorie' }}</p>
-        <a routerLink="/passager/recherche" class="btn btn-primary" style="margin-top:20px;">🔍 Rechercher un trajet</a>
+        <a routerLink="/passager/recherche" class="btn btn-primary" style="margin-top:20px;"><span class="material-icons">search</span>Rechercher un trajet</a>
       </div>
 
       <!-- Timeline -->
@@ -69,20 +69,22 @@ interface Reservation {
               <div>
                 <span class="card-code">{{ r.code }}</span>
                 <span class="badge" [ngClass]="getStatusClass(r.statut)">{{ getStatusLabel(r.statut) }}</span>
+                <span class="badge badge-trip-finished" *ngIf="isTripFinished(r.trajet.dateDepart)">Trajet terminé</span>
               </div>
-              <div class="card-price">{{ r.prix | number:'fr-FR' }} FCFA</div>
+              <div class="card-price">{{ r.montantTotal | number:'1.0-0':'fr-FR' }} FCFA</div>
             </div>
             <div class="card-route">
-              <span class="city">{{ r.trajet.villeDepart }}</span>
+              <span class="city">{{ r.trajet.gareDepart.ville }}</span>
               <span class="arrow">→</span>
-              <span class="city">{{ r.trajet.villeArrivee }}</span>
+              <span class="city">{{ r.trajet.gareArrivee.ville }}</span>
             </div>
             <div class="card-meta">
-              <span>📅 {{ r.trajet.dateDepart | date:'dd MMM yyyy' }} à {{ r.trajet.heureDepart }}</span>
-              <span>💺 Siège {{ r.numeroSiege }}</span>
+              <span><span class="material-icons">event</span>Départ : {{ r.trajet.dateDepart | date:'d MMM yyyy' }} à {{ formatHeure(r.trajet.heureDepart) || (r.trajet.dateDepart | date:'HH:mm') }}</span>
+              <span><span class="material-icons">history</span>Achat : {{ r.dateReservation | date:'d MMM yyyy à HH:mm' }}</span>
+              <span><span class="material-icons">event_seat</span>Siège {{ r.place.numero }}</span>
             </div>
             <div class="card-footer">
-              <span class="company">{{ r.trajet.nomCompagnie }}</span>
+              <span class="company">{{ r.trajet.compagnie?.nomCompagnie }}</span>
               <span class="view-link">Voir le billet →</span>
             </div>
           </div>
@@ -98,7 +100,7 @@ interface Reservation {
     .filter-tabs { display: flex; gap: 8px; margin-bottom: 28px; flex-wrap: wrap; }
     .tab { padding: 8px 20px; border-radius: 10px; border: 1.5px solid var(--border-light, #e8eaed); background: var(--bg-card, #fff); color: var(--text-secondary); font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 6px; }
     .tab:hover { border-color: var(--primary, #1a73e8); color: var(--primary, #1a73e8); }
-    .tab.active { background: var(--primary, #1a73e8); color: #fff; border-color: var(--primary, #1a73e8); }
+    .tab.active { background: var(--primary, #1a73e8); color: var(--btn-primary-text, #fff); border-color: var(--primary, #1a73e8); }
     .tab-count { background: rgba(255,255,255,0.25); padding: 1px 8px; border-radius: 6px; font-size: 12px; }
     .tab:not(.active) .tab-count { background: var(--bg-body, #f0f0f0); }
     .timeline { position: relative; padding-left: 28px; }
@@ -117,7 +119,9 @@ interface Reservation {
     .card-route { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
     .city { font-size: 17px; font-weight: 700; color: var(--text-primary); }
     .arrow { color: var(--text-muted); font-size: 18px; }
-    .card-meta { display: flex; gap: 20px; font-size: 13px; color: var(--text-muted); margin-bottom: 12px; }
+    .card-meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text-muted); margin-bottom: 12px; }
+    .card-meta > span { display: inline-flex; align-items: center; gap: 5px; }
+    .card-meta .material-icons { font-size: 16px; color: var(--primary, #1a73e8); }
     .card-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid var(--border-light, #e8eaed); }
     .company { font-size: 13px; color: var(--text-secondary); }
     .view-link { font-size: 13px; font-weight: 700; color: var(--primary, #1a73e8); }
@@ -126,14 +130,15 @@ interface Reservation {
     .badge-warning { background: rgba(255,152,0,0.12); color: #ff9800; }
     .badge-danger { background: rgba(244,67,54,0.12); color: #f44336; }
     .badge-info { background: rgba(26,115,232,0.12); color: #1a73e8; }
+    .badge-trip-finished { margin-left: 6px; background: var(--bg-primary); color: var(--text-secondary); }
     .empty-state { text-align: center; padding: 80px 20px; }
-    .empty-icon { font-size: 56px; margin-bottom: 16px; }
+    .empty-state .empty-icon { font-size: 56px; margin-bottom: 16px; color: var(--text-muted); }
     .empty-state h3 { color: var(--text-primary); margin-bottom: 8px; }
     .empty-state p { color: var(--text-secondary); }
     .shimmer-card { border-radius: 16px; background: linear-gradient(90deg, var(--bg-card,#f0f0f0) 25%, rgba(0,0,0,0.06) 50%, var(--bg-card,#f0f0f0) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
     .shimmer-list { display: flex; flex-direction: column; gap: 16px; }
     @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-    @media (max-width: 768px) { .card-meta { flex-direction: column; gap: 4px; } }
+    @media (max-width: 768px) { .card-meta { flex-direction: column; gap: 6px; } }
   `],
 })
 export class HistoriqueComponent implements OnInit {
@@ -168,6 +173,15 @@ export class HistoriqueComponent implements OnInit {
 
   viewBillet(billetId?: number): void {
     if (billetId) this.router.navigate(['/passager/billet', billetId]);
+  }
+
+  /** « 11:30:00 » → « 11:30 » (affichage sans les secondes) */
+  formatHeure(heure?: string): string {
+    return heure ? heure.substring(0, 5) : '';
+  }
+
+  isTripFinished(dateDepart: string): boolean {
+    return !!dateDepart && new Date(dateDepart).getTime() <= Date.now();
   }
 
   getStatusClass(s: string): string {

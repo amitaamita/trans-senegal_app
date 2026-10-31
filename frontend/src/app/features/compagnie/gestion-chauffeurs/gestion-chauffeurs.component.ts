@@ -19,12 +19,12 @@ interface Chauffeur {
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
         <div>
-          <h1 class="page-title">🧑‍✈️ Gestion des chauffeurs</h1>
+          <h1 class="page-title"><span class="material-icons page-title-icon">badge</span>Gestion des chauffeurs</h1>
           <p class="page-subtitle">Gérez vos chauffeurs</p>
         </div>
         <div class="header-actions">
           <button class="btn btn-primary" (click)="openModal()">
-            <span style="margin-right:6px;">+</span> Ajouter un chauffeur
+            <span class="material-icons btn-leading-icon">add</span> Ajouter un chauffeur
           </button>
         </div>
       </div>
@@ -40,28 +40,28 @@ interface Chauffeur {
 
       <div class="card table-card stagger-2 animate-fade-in-up" style="opacity:0" *ngIf="!loading()">
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table table-mobile-cards">
             <thead>
               <tr><th>Nom</th><th>Prénom</th><th>Téléphone</th><th>Adresse</th><th>N° Permis</th><th>Expiration permis</th><th>Disponible</th><th>Actions</th></tr>
             </thead>
             <tbody>
               <tr *ngFor="let c of filteredChauffeurs(); let i = index"
                   [class]="'stagger-' + ((i % 4) + 2) + ' animate-fade-in-up'" style="opacity:0">
-                <td><strong>{{ c.nom }}</strong></td>
-                <td>{{ c.prenom }}</td>
-                <td>{{ c.telephone }}</td>
-                <td>{{ c.adresse || '—' }}</td>
-                <td>{{ c.numeroPermis }}</td>
-                <td>{{ c.dateExpirationPermis ? (c.dateExpirationPermis | date:'dd/MM/yyyy') : '—' }}</td>
-                <td>
+                <td data-label="Nom"><strong>{{ c.nom }}</strong></td>
+                <td data-label="Prénom">{{ c.prenom }}</td>
+                <td data-label="Téléphone">{{ c.telephone }}</td>
+                <td data-label="Adresse">{{ c.adresse || '—' }}</td>
+                <td data-label="N° Permis">{{ c.numeroPermis }}</td>
+                <td data-label="Expiration permis">{{ c.dateExpirationPermis ? (c.dateExpirationPermis | date:'dd/MM/yyyy') : '—' }}</td>
+                <td data-label="Disponible">
                   <span class="badge" [ngClass]="c.disponible ? 'badge-success' : 'badge-danger'"
                     (click)="toggleDisponible(c)" [style.cursor]="canToggleDisponibilite(c) ? 'pointer' : 'default'">
                     {{ c.statutDisponibilite || (c.disponible ? 'Disponible' : 'Indisponible') }}
                   </span>
                 </td>
-                <td class="actions-cell">
-                  <button class="btn-icon" (click)="openModal(c)" title="Modifier">✏️</button>
-                  <button class="btn-icon btn-danger" (click)="deleteChauffeur(c.id)" title="Supprimer">🗑️</button>
+                <td class="actions-cell" data-label="Actions">
+                  <button class="btn-icon icon-edit" (click)="openModal(c)" title="Modifier le chauffeur" aria-label="Modifier le chauffeur"><span class="material-icons">edit</span></button>
+                  <button class="btn-icon icon-delete" (click)="deleteChauffeur(c.id)" title="Supprimer le chauffeur" aria-label="Supprimer le chauffeur"><span class="material-icons">delete</span></button>
                 </td>
               </tr>
               <tr *ngIf="filteredChauffeurs().length === 0"><td colspan="8" class="empty-cell">Aucun chauffeur trouvé</td></tr>
@@ -74,7 +74,7 @@ interface Chauffeur {
         <div class="modal-content animate-scale-in" (click)="$event.stopPropagation()">
           <div class="modal-header">
             <h3>{{ editId ? 'Modifier le chauffeur' : 'Nouveau chauffeur' }}</h3>
-            <button class="btn-close" (click)="closeModal()">✕</button>
+            <button class="btn-close" (click)="closeModal()" aria-label="Fermer">✕</button>
           </div>
           <form (submit)="$event.preventDefault(); save()" class="modal-form">
             <div class="save-error" *ngIf="saveError()" role="alert">{{ saveError() }}</div>
@@ -117,7 +117,7 @@ interface Chauffeur {
               <div class="batch-row" *ngFor="let row of rows.controls; let i = index" [formGroup]="row">
                 <div class="batch-row-header">
                   <span class="batch-row-title">Chauffeur {{ i + 1 }}</span>
-                  <button type="button" class="btn-icon btn-danger" *ngIf="rows.length > 1" (click)="removeRow(i)" title="Supprimer cette ligne">🗑️</button>
+                  <button type="button" class="btn-icon icon-delete" *ngIf="rows.length > 1" (click)="removeRow(i)" title="Supprimer cette ligne" aria-label="Supprimer cette ligne"><span class="material-icons">delete</span></button>
                 </div>
                 <div class="form-row">
                   <div class="form-group">
@@ -183,16 +183,20 @@ interface Chauffeur {
     .table-card { padding: 0; overflow: hidden; }
     .table-wrap { overflow-x: auto; }
     .data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    .data-table th { text-align: left; padding: 14px 18px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-body, #f8f8f8); }
+    .data-table th { text-align: left; padding: 14px 18px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-secondary, #f8f8f8); }
     .data-table td { padding: 14px 18px; color: var(--text-primary); border-bottom: 1px solid var(--border-light, #e8eaed); }
-    .data-table tr:hover td { background: rgba(26,115,232,0.02); }
+    .data-table tr:hover td { background: var(--primary-light); }
     .actions-cell { white-space: nowrap; }
-    .btn-icon { background: none; border: none; cursor: pointer; padding: 6px 8px; border-radius: 8px; font-size: 16px; transition: all 0.2s; }
-    .btn-icon:hover { background: var(--bg-body, #f0f0f0); }
-    .btn-icon.btn-danger:hover { background: rgba(244,67,54,0.1); }
+    .btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; background: transparent; border: none; cursor: pointer; border-radius: 8px; transition: background 0.2s; }
+    .btn-icon .material-icons { font-size: 20px; color: var(--text-secondary); }
+    .btn-icon:hover { background: var(--primary-light); }
+    .btn-icon.icon-edit .material-icons { color: var(--primary); }
+    .btn-icon.icon-delete .material-icons { color: var(--danger); }
+    .btn-icon.icon-delete:hover { background: var(--danger-light); }
+    .btn-leading-icon { font-size: 20px; vertical-align: middle; margin-right: 4px; }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; display: inline-block; }
-    .badge-success { background: rgba(0,200,83,0.12); color: #00c853; }
-    .badge-danger { background: rgba(244,67,54,0.12); color: #f44336; }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success); }
+    .badge-danger { background: rgba(244,67,54,0.12); color: var(--danger); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
     .shimmer-list { display: flex; flex-direction: column; gap: 12px; }
     .shimmer-card { border-radius: 12px; background: linear-gradient(90deg, var(--bg-card,#f0f0f0) 25%, rgba(0,0,0,0.06) 50%, var(--bg-card,#f0f0f0) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
@@ -202,7 +206,7 @@ interface Chauffeur {
     .batch-row-header { display: flex; justify-content: space-between; align-items: center; }
     .batch-row-title { font-size: 13px; font-weight: 700; color: var(--text-secondary); }
     .add-row-btn { align-self: flex-start; }
-    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }
     .modal-content { background: var(--bg-card, #fff); border-radius: 20px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 64px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 24px 28px; border-bottom: 1px solid var(--border-light, #e8eaed); }
     .modal-header h3 { margin: 0; font-size: 18px; font-weight: 700; color: var(--text-primary); }

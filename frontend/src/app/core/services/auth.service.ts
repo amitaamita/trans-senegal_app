@@ -1,60 +1,90 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { BehaviorSubject, Observable, tap } from 'rxjs';
 import { Router } from '@angular/router';
-import { Observable, tap } from 'rxjs';
 
-interface AuthResponse {
-	token: string;
-	id: number;
-	email: string;
-	role: string;
-	nom: string;
-	prenom: string;
-}
+export interface LoginRequest { email: string; motDePasse: string; }
+export interface RegisterRequest { nom: string; prenom: string; email: string; telephone: string; motDePasse: string; role: string; }
+export interface AuthResponse { token: string; email: string; role: string; nom: string; prenom: string; nomCompagnie?: string; id?: number; }
+export interface UserInfo { id?: number; email: string; role: string; nom: string; prenom: string; telephone?: string; nomCompagnie?: string; }
+
+const API_BASE = 'http://localhost:8080/api';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-	constructor(private http: HttpClient, private router: Router) {}
+  private tokenKey = 'ts_token';
+  private userKey = 'ts_user';
+  private authSubject = new BehaviorSubject<boolean>(!!localStorage.getItem(this.tokenKey));
+  public isAuthenticated$ = this.authSubject.asObservable();
 
-	login(credentials: { email: string; motDePasse: string }): Observable<AuthResponse> {
-		return this.http.post<AuthResponse>('http://localhost:8080/api/auth/connexion', credentials).pipe(
-			tap(user => {
-				localStorage.setItem('ts_token', user.token);
-				const { token, ...profile } = user;
-				localStorage.setItem('ts_user', JSON.stringify(profile));
-			})
-		);
-	}
+  constructor(private http: HttpClient, private router: Router) {}
 
-	getUserInfo(): Omit<AuthResponse, 'token'> | null {
-		const raw = localStorage.getItem('ts_user');
-		if (!raw) return null;
-		try {
-			return JSON.parse(raw);
-		} catch {
-			return null;
-		}
-	}
+  login(data: LoginRequest): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${API_BASE}/auth/connexion`, data).pipe(
+      tap(res => this.handleAuth(res))
+    );
+  }
 
-	getRole(): string | null {
-		return this.getUserInfo()?.role ?? null;
-	}
+  register(data: RegisterRequest): Observable<any> {
+    return this.http.post(`${API_BASE}/auth/inscription`, data);
+  }
 
-	getRoleRoute(): string {
-		const routes: Record<string, string> = {
-			PASSAGER: '/passager', COMPAGNIE: '/compagnie',
-			CHAUFFEUR: '/chauffeur', ADMINISTRATEUR: '/admin',
-		};
-		return routes[this.getRole() ?? ''] ?? '/login';
-	}
+  getProfile(): Observable<UserInfo> {
+    return this.http.get<UserInfo>(`${API_BASE}/auth/me`);
+  }
 
-	isAuthenticated(): boolean {
-		return !!localStorage.getItem('ts_token');
-	}
+  updateProfile(data: { nom: string; prenom: string; email: string; telephone: string }): Observable<AuthResponse> {
+    return this.http.put<AuthResponse>(`${API_BASE}/auth/me`, data).pipe(
+      tap(res => this.handleAuth(res))
+    );
+  }
 
-	logout(): void {
-		localStorage.removeItem('ts_token');
-		localStorage.removeItem('ts_user');
-		this.router.navigate(['/login']);
-	}
+  private handleAuth(res: AuthResponse): void {
+    localStorage.setItem(this.tokenKey, res.token);
+    localStorage.setItem(this.userKey, JSON.stringify({
+      id: res.id,
+      email: res.email,
+      role: res.role,
+      nom: res.nom,
+      prenom: res.prenom,
+      nomCompagnie: res.nomCompagnie
+    }));
+    this.authSubject.next(true);
+  }
+
+  getToken(): string | null {
+    return localStorage.getItem(this.tokenKey);
+  }
+
+  isAuthenticated(): boolean {
+    return !!this.getToken();
+  }
+
+  getUserInfo(): UserInfo | null {
+    const data = localStorage.getItem(this.userKey);
+    return data ? JSON.parse(data) : null;
+  }
+
+  getRole(): string | null {
+    const user = this.getUserInfo();
+    return user?.role || null;
+  }
+
+  logout(): void {
+    localStorage.removeItem(this.tokenKey);
+    localStorage.removeItem(this.userKey);
+    this.authSubject.next(false);
+    this.router.navigate(['/login']);
+  }
+
+  getRoleRoute(): string {
+    const role = this.getRole();
+    switch (role) {
+      case 'PASSAGER': return '/passager';
+      case 'COMPAGNIE': return '/compagnie';
+      case 'CHAUFFEUR': return '/chauffeur';
+      case 'ADMINISTRATEUR': return '/admin';
+      default: return '/login';
+    }
+  }
 }

@@ -31,6 +31,34 @@ interface BilletData {
     heureDepart: string;
     prix: number;
     compagnie: string;
+    compagnieTelephone?: string;
+    telephoneCompagnie?: string;
+    telephone?: string;
+    numeroAgrement?: string;
+    matricule?: string;
+    immatriculation?: string;
+    matriculeVehicule?: string;
+    immatriculationVehicule?: string;
+    typeVehicule?: string;
+    nbPlaces?: number;
+    nbPlacesVehicule?: number;
+  };
+  compagnie?: {
+    id?: number;
+    nom?: string;
+    nomCompagnie?: string;
+    telephone?: string;
+    numeroAgrement?: string;
+    email?: string;
+  };
+  vehicule?: {
+    id?: number;
+    matricule?: string;
+    immatriculation?: string;
+    type?: string;
+    nbPlaces?: number;
+    marque?: string;
+    modele?: string;
   };
   place: {
     numero: string;
@@ -47,7 +75,7 @@ interface BilletData {
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
-        <h1 class="page-title">🎫 Mon Billet</h1>
+        <h1 class="page-title"><span class="material-icons page-title-icon">confirmation_number</span>Mon Billet</h1>
       </div>
 
       <!-- Loading -->
@@ -57,7 +85,7 @@ interface BilletData {
 
       <!-- Error -->
       <div *ngIf="!loading() && !billet()" class="empty-state animate-fade-in-up" style="opacity:0">
-        <div class="empty-icon">📄</div>
+        <span class="material-icons empty-icon">description</span>
         <h3>Billet introuvable</h3>
         <p>Veuillez vérifier le lien de votre billet</p>
       </div>
@@ -65,7 +93,13 @@ interface BilletData {
       <!-- Ticket -->
       <div *ngIf="!loading() && billet()" class="billet-ticket stagger-2 animate-fade-in-up" style="opacity:0">
         <div class="ticket-header">
-          <div class="ticket-company">{{ billet()!.trajet.compagnie }}</div>
+          <div class="ticket-company-block">
+            <div class="ticket-company">{{ billet()!.trajet.compagnie }}</div>
+            <div class="ticket-company-contact" *ngIf="getCompagnieTelephone()">
+              <span class="material-icons contact-icon">call</span>
+              <a [href]="'tel:' + getCompagnieTelephone()" class="company-phone-link">{{ getCompagnieTelephone() }}</a>
+            </div>
+          </div>
           <div class="ticket-code">{{ billet()!.reservation.code }}</div>
         </div>
 
@@ -75,7 +109,7 @@ interface BilletData {
           <div class="route-point">
             <div class="route-dot departure"></div>
             <div class="route-city">{{ billet()!.trajet.gareDepart }}</div>
-            <div class="route-time">{{ billet()!.trajet.dateDepart | date:'dd MMM yyyy' }} · {{ billet()!.trajet.heureDepart }}</div>
+            <div class="route-time">{{ billet()!.trajet.dateDepart | date:'d MMM yyyy' }} à {{ billet()!.trajet.heureDepart | slice:0:5 }}</div>
           </div>
           <div class="route-line"></div>
           <div class="route-point">
@@ -95,11 +129,23 @@ interface BilletData {
           </div>
           <div class="detail-item">
             <span class="detail-label">Prix</span>
-            <span class="detail-value price">{{ billet()!.montant | number:'fr-FR' }} FCFA</span>
+            <span class="detail-value price">{{ billet()!.montant | number:'1.0-0':'fr-FR' }} FCFA</span>
           </div>
           <div class="detail-item">
             <span class="detail-label">Statut</span>
             <span class="badge" [ngClass]="getStatusClass(billet()!.statut)">{{ getStatusLabel(billet()!.statut) }}</span>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">Véhicule (Matricule)</span>
+            <span class="detail-value vehicule-plate">{{ getVehiculeMatricule() || 'Non assigné' }}</span>
+            <div class="vehicule-subtext" *ngIf="getVehiculeType() || getVehiculeNbPlaces()">
+              <span class="vehicule-badge" *ngIf="getVehiculeType()"><span class="material-icons">directions_bus</span>{{ formatVehiculeType(getVehiculeType()) }}</span>
+              <span class="vehicule-badge places-badge" *ngIf="getVehiculeNbPlaces()"><span class="material-icons">event_seat</span>{{ getVehiculeNbPlaces() }} places</span>
+            </div>
+          </div>
+          <div class="detail-item" *ngIf="billet()!.dateEmission">
+            <span class="detail-label">Émis le</span>
+            <span class="detail-value">{{ billet()!.dateEmission | date:'d MMM yyyy à HH:mm' }}</span>
           </div>
         </div>
 
@@ -113,10 +159,10 @@ interface BilletData {
 
         <div class="ticket-actions">
           <button class="btn btn-primary" (click)="print()">
-            <span style="margin-right:6px;">🖨️</span> Imprimer
+            <span class="material-icons">print</span> Imprimer
           </button>
           <a [routerLink]="['/passager/suivi', billet()!.trajet.id]" class="btn btn-outline">
-            <span style="margin-right:6px;">📍</span> Suivre mon bus
+            <span class="material-icons">location_on</span> Suivre mon bus
           </a>
         </div>
       </div>
@@ -130,11 +176,15 @@ interface BilletData {
       background: var(--bg-card, #fff); border-radius: 20px; overflow: hidden;
       box-shadow: 0 8px 32px rgba(0,0,0,0.08); position: relative;
     }
-    .ticket-header { display: flex; justify-content: space-between; align-items: center; padding: 24px 28px 16px; }
+    .ticket-header { display: flex; justify-content: space-between; align-items: flex-start; padding: 24px 28px 16px; }
+    .ticket-company-block { display: flex; flex-direction: column; gap: 4px; }
     .ticket-company { font-size: 20px; font-weight: 800; color: var(--primary, #1a73e8); }
-    .ticket-code { font-size: 14px; font-weight: 700; color: var(--text-muted); background: var(--bg-body, #f5f5f5); padding: 4px 12px; border-radius: 8px; }
+    .ticket-company-contact { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+    .contact-icon { font-size: 15px; vertical-align: -3px; color: var(--primary); }
+    .company-phone-link { color: var(--text-secondary); text-decoration: none; transition: color 0.2s; }
+    .ticket-code { font-size: 14px; font-weight: 700; color: var(--text-primary); background: var(--bg-elevated, var(--bg-secondary)); padding: 4px 12px; border-radius: 8px; border: 1px solid var(--border); }
     .ticket-divider { height: 1px; background: var(--border-light, #e8eaed); margin: 0 28px; position: relative; }
-    .ticket-divider::before, .ticket-divider::after { content: ''; position: absolute; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg-body, #f5f5f5); }
+    .ticket-divider::before, .ticket-divider::after { content: ''; position: absolute; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg-primary, #f5f5f5); }
     .ticket-divider::before { left: -38px; }
     .ticket-divider::after { right: -38px; }
     .ticket-route { display: flex; align-items: center; gap: 16px; padding: 24px 28px; }
@@ -160,8 +210,13 @@ interface BilletData {
     .badge-success { background: rgba(0,200,83,0.12); color: #00c853; }
     .badge-info { background: rgba(26,115,232,0.12); color: #1a73e8; }
     .badge-danger { background: rgba(244,67,54,0.12); color: #f44336; }
+    .vehicule-plate { font-size: 15px; font-weight: 800; color: var(--text-primary); letter-spacing: 0.5px; }
+    .vehicule-subtext { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+    .vehicule-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--primary, #1a73e8); background: rgba(26,115,232,0.08); padding: 2px 8px; border-radius: 6px; }
+    .vehicule-badge .material-icons { font-size: 14px; }
+    .vehicule-badge.places-badge { color: #00897b; background: rgba(0,137,123,0.08); }
     .empty-state { text-align: center; padding: 80px 20px; }
-    .empty-icon { font-size: 48px; margin-bottom: 16px; }
+    .empty-icon { font-size: 48px; margin-bottom: 16px; color: var(--text-muted); }
     .empty-state h3 { color: var(--text-primary); margin-bottom: 8px; }
     .empty-state p { color: var(--text-secondary); }
     .shimmer-card { background: linear-gradient(90deg, var(--bg-card,#f0f0f0) 25%, rgba(0,0,0,0.06) 50%, var(--bg-card,#f0f0f0) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
@@ -185,17 +240,60 @@ export class BilletComponent implements OnInit {
     });
   }
 
+  getCompagnieTelephone(): string {
+    const b = this.billet();
+    if (!b) return '';
+    return (b.compagnie?.telephone || b.trajet?.compagnieTelephone || b.trajet?.telephoneCompagnie || b.trajet?.telephone || '').trim();
+  }
+
+  getVehiculeMatricule(): string {
+    const b = this.billet();
+    if (!b) return '';
+    return (
+      b.vehicule?.matricule ||
+      b.vehicule?.immatriculation ||
+      b.trajet?.matricule ||
+      b.trajet?.immatriculation ||
+      b.trajet?.matriculeVehicule ||
+      b.trajet?.immatriculationVehicule ||
+      ''
+    ).trim();
+  }
+
+  getVehiculeType(): string {
+    const b = this.billet();
+    if (!b) return '';
+    return (b.vehicule?.type || b.trajet?.typeVehicule || '').trim();
+  }
+
+  getVehiculeNbPlaces(): number | null {
+    const b = this.billet();
+    if (!b) return null;
+    return b.vehicule?.nbPlaces ?? b.trajet?.nbPlaces ?? b.trajet?.nbPlacesVehicule ?? null;
+  }
+
+  formatVehiculeType(type: string): string {
+    if (!type) return '';
+    const map: Record<string, string> = {
+      BUS: 'Bus',
+      MINIBUS: 'Minibus',
+      CAR: 'Car'
+    };
+    return map[type.toUpperCase()] || type;
+  }
+
   print(): void { window.print(); }
 
   getStatusClass(s: string): string {
     if (s === 'VALIDE') return 'badge-success';
     if (s === 'UTILISE') return 'badge-info';
     if (s === 'ANNULE') return 'badge-danger';
+    if (s === 'EXPIRE') return 'badge-danger';
     return 'badge-info';
   }
 
   getStatusLabel(s: string): string {
-    const map: Record<string, string> = { VALIDE: 'Validé', UTILISE: 'Utilisé', ANNULE: 'Annulé' };
+    const map: Record<string, string> = { VALIDE: 'Validé', UTILISE: 'Utilisé', ANNULE: 'Annulé', EXPIRE: 'Expiré' };
     return map[s] || s;
   }
 }

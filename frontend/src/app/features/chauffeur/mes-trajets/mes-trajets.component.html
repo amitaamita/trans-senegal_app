@@ -1,0 +1,28 @@
+<div class="page-content">
+  <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
+    <h1>Mes trajets</h1>
+    <p>Historique de vos courses</p>
+  </div>
+
+  <app-loading *ngIf="loading()" type="table" [count]="4"></app-loading>
+
+  <div class="premium-card stagger-2 animate-fade-in-up" style="opacity:0" *ngIf="!loading() && trajets().length > 0">
+    <div class="table-container" style="border:none; box-shadow:none;">
+      <table class="premium-table">
+        <thead><tr><th>Trajet</th><th>Date</th><th>Statut</th><th>Actions</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let t of trajets()">
+            <td><strong>{{ t.villeDepart }}</strong> → <strong>{{ t.villeArrivee }}</strong></td>
+            <td>{{ t.dateDepart | date:'dd/MM/yyyy' }}</td>
+            <td><span class="badge" [class]="getStatutClass(t.statut)">{{ t.statut }}</span></td>
+            <td>
+              <a *ngIf="t.statut === 'EN_COURS'" class="btn btn-sm btn-primary" [routerLink]="['/chauffeur/gps', t.id]">
+                <span class="material-icons">my_location</span> GPS
+              </a>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
