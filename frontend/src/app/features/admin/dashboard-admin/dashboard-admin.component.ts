@@ -88,10 +88,10 @@ interface BusActif {
           </div>
         </div>
         <div class="stat-card stagger-5 animate-fade-in-up" style="opacity:0">
-          <div class="stat-icon-wrap" style="background:rgba(156,39,176,0.12);color:#9c27b0;"><span class="material-icons">payments</span></div>
+          <div class="stat-icon-wrap" style="background:rgba(156,39,176,0.12);color:var(--purple);"><span class="material-icons">payments</span></div>
           <div class="stat-info">
             <div class="stat-value">{{ stats().revenus | number:'1.0-0' }}</div>
-            <div class="stat-label">Revenus (FCFA)</div>
+            <div class="stat-label">Revenu total (FCFA)</div>
           </div>
         </div>
       </div>
@@ -220,7 +220,7 @@ interface BusActif {
     .bus-stat-item.moving { background: var(--primary-light); border-color: rgba(var(--primary-rgb), 0.25); }
     .bus-stat-item.moving .bus-stat-value { color: var(--primary); }
     .bus-stat-item.stopped { background: var(--secondary-light); border-color: rgba(255, 152, 0, 0.3); }
-    .bus-stat-item.stopped .bus-stat-value { color: var(--secondary); }
+    .bus-stat-item.stopped .bus-stat-value { color: var(--secondary-text); }
     .bus-stat-label { font-size: 11px; font-weight: 600; color: var(--text-secondary, #64748b); text-transform: uppercase; letter-spacing: 0.5px; }
     .bus-stat-value { font-size: 18px; font-weight: 800; color: var(--text-primary, #0f172a); }
     .admin-map { flex: 1; min-height: 300px; border-radius: 14px; overflow: hidden; }
@@ -247,6 +247,8 @@ interface BusActif {
     .donut-sub { font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
     .pie-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 16px; }
     .legend-item { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+    .legend-label { white-space: nowrap; }
+    @media (max-width: 480px) { .pie-legend { grid-template-columns: 1fr; } }
     .legend-item strong { color: var(--text-primary); font-weight: 700; }
     .legend-pct { color: var(--text-muted); font-size: 12px; }
     .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }

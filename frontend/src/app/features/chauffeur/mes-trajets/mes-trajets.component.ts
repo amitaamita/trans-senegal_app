@@ -88,7 +88,7 @@ interface Trajet {
     .item-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; }
     .badge-info { background: rgba(26,115,232,0.12); color: var(--primary); }
-    .badge-success { background: rgba(0,200,83,0.12); color: var(--success); }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }
     .badge-secondary { background: var(--bg-primary); color: var(--text-muted); }
     .btn-sm { padding: 8px 14px; font-size: 13px; border-radius: 10px; }
     .btn-success { background: #00c853; color: #fff; border: none; cursor: pointer; font-weight: 600; }

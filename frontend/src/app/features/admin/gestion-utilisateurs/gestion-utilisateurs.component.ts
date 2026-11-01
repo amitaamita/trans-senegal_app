@@ -88,12 +88,12 @@ interface Utilisateur {
     .btn-icon.btn-danger { color: var(--danger); background: none; }
     .btn-icon.btn-danger:hover { background: var(--danger-light); color: var(--danger); }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; }
-    .badge-admin { background: rgba(156,39,176,0.12); color: #9c27b0; }
-    .badge-compagnie { background: rgba(26,115,232,0.12); color: #1a73e8; }
-    .badge-chauffeur { background: rgba(255,152,0,0.12); color: #ff9800; }
-    .badge-passager { background: rgba(0,200,83,0.12); color: #00c853; }
+    .badge-admin { background: rgba(156,39,176,0.12); color: var(--purple-text); }
+    .badge-compagnie { background: rgba(26,115,232,0.12); color: var(--primary); }
+    .badge-chauffeur { background: rgba(255,152,0,0.12); color: var(--warning-text); }
+    .badge-passager { background: rgba(0,200,83,0.12); color: var(--success-text); }
     .toggle-badge { padding: 5px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; border: 1.5px solid var(--border-light, #e8eaed); background: var(--bg-body); color: var(--text-muted); cursor: pointer; transition: all 0.2s; }
-    .toggle-badge.active { background: rgba(0,200,83,0.1); border-color: rgba(0,200,83,0.3); color: #00c853; }
+    .toggle-badge.active { background: rgba(0,200,83,0.1); border-color: rgba(0,200,83,0.3); color: var(--success-text); }
     .toggle-badge:hover { transform: scale(1.03); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
     .pagination { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 18px; border-top: 1px solid var(--border-light); }

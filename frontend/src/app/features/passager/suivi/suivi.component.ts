@@ -67,7 +67,7 @@ interface TrajetInfo {
           <div class="bus-info-details">
             <div class="info-row">
               <span class="info-label"><span class="material-icons">badge</span>Chauffeur</span>
-              <span class="info-value">{{ trajet()?.chauffeur?.nom }} {{ trajet()?.chauffeur?.prenom }}</span>
+              <span class="info-value">{{ trajet()?.chauffeur?.prenom }} {{ trajet()?.chauffeur?.nom }}</span>
             </div>
             <div class="info-row">
               <span class="info-label"><span class="material-icons">location_on</span>Position</span>

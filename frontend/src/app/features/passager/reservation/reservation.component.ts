@@ -58,7 +58,14 @@ const API = 'http://localhost:8080/api';
               </div>
             </div>
 
-            <div class="seat-section card animate-fade-in-up stagger-2">
+            @if (trajetFerme) {
+              <div class="closed-banner animate-fade-in-up">
+                <span class="material-icons">block</span>
+                <span>{{ trajet.statut === 'EN_COURS' ? 'Ce trajet est déjà en cours.' : 'Ce trajet est terminé.' }} Il n'est plus possible de le réserver.</span>
+              </div>
+            }
+
+            <div class="seat-section card animate-fade-in-up stagger-2" [class.closed]="trajetFerme">
               <h3><span class="material-icons">event_seat</span>Sélectionnez votre place</h3>
               <div class="seat-legend">
                 <div class="legend-item"><div class="legend-dot libre"></div>Libre</div>
@@ -100,8 +107,9 @@ const API = 'http://localhost:8080/api';
               </div>
               <hr>
               <div class="summary-row total"><span>Total</span><span>{{(trajet.prix || 0) | number:'1.0-0'}} FCFA</span></div>
-              <button class="btn btn-primary btn-block btn-lg" [disabled]="!selectedSeat || reserving" (click)="confirmer()">
+              <button class="btn btn-primary btn-block btn-lg" [disabled]="!selectedSeat || reserving || trajetFerme" (click)="confirmer()">
                 @if (reserving) { <span class="spinner spinner-sm" style="border-color:rgba(255,255,255,.3);border-top-color:#fff;"></span> }
+                @else if (trajetFerme) { Trajet non réservable }
                 @else { Procéder au paiement }
               </button>
             </div>
@@ -116,7 +124,7 @@ const API = 'http://localhost:8080/api';
     .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); cursor: pointer; margin-bottom: 24px; font-size: 0.938rem; transition: var(--transition-fast); }
     .back-link:hover { color: var(--primary); }
     .back-link .material-icons { font-size: 20px; }
-    .reservation-layout { display: grid; grid-template-columns: 1fr 360px; gap: 24px; align-items: start; }
+    .reservation-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
     .trip-summary { padding: 28px; }
     .trip-route { display: flex; align-items: center; gap: 20px; margin-bottom: 20px; }
     .trip-point { display: flex; align-items: center; gap: 12px; flex: 1; }
@@ -138,14 +146,17 @@ const API = 'http://localhost:8080/api';
     .company-phone-sub:hover { text-decoration: underline; opacity: 0.85; }
     .company-phone-sub .material-icons { font-size: 15px; color: var(--primary); }
     .seat-section { padding: 28px; }
+    .seat-section.closed .seat-grid { opacity: 0.55; pointer-events: none; }
+    .closed-banner { display: flex; align-items: center; gap: 10px; margin: 20px 0; padding: 14px 18px; border-radius: var(--radius-sm); background: var(--danger-light); border: 1px solid var(--danger); color: var(--danger-text); font-size: 0.938rem; font-weight: 500; }
+    .closed-banner .material-icons { font-size: 20px; }
     .seat-section h3 { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: 1.125rem; margin-bottom: 20px; }
     .seat-section h3 .material-icons { color: var(--primary); }
     .seat-legend { display: flex; gap: 20px; margin-bottom: 24px; flex-wrap: wrap; }
     .legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.813rem; color: var(--text-secondary); }
     .legend-dot { width: 16px; height: 16px; border-radius: 4px; }
     .legend-dot.libre { background: var(--success-light); border: 2px solid var(--success); }
-    .legend-dot.reservee { background: var(--primary-light); border: 2px solid var(--primary); }
-    .legend-dot.occupee { background: var(--bg-primary); border: 2px solid var(--border); }
+    .legend-dot.reservee { background: var(--warning-light); border: 2px solid var(--warning); }
+    .legend-dot.occupee { background: var(--danger-light); border: 2px solid var(--danger); }
     .legend-dot.selected { background: var(--primary); border: 2px solid var(--primary); }
     .bus-container { width: 100%; max-width: 760px; margin: 0 auto; overflow-x: auto; }
     .bus-driver { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--bg-primary); border-radius: var(--radius-sm) var(--radius-sm) 0 0; font-size: 0.875rem; color: var(--text-secondary); }
@@ -166,7 +177,7 @@ const API = 'http://localhost:8080/api';
     .summary-row.total span:last-child { color: var(--primary); font-family: var(--font-display); }
     .summary-card hr { border: none; border-top: 1px solid var(--border-light); margin: 8px 0; }
     @media (max-width: 900px) {
-      .reservation-layout { grid-template-columns: 1fr; }
+      .reservation-layout { grid-template-columns: minmax(0, 1fr); }
       .summary-card { position: static; }
     }
     @media (max-width: 600px) {
@@ -251,7 +262,13 @@ export class ReservationComponent implements OnInit {
     return 'seat seat-libre';
   }
 
+  get trajetFerme(): boolean {
+    if (!this.trajet) return false;
+    return this.trajet.statut !== 'PLANIFIE' || new Date(this.trajet.dateDepart).getTime() < Date.now();
+  }
+
   selectSeat(place: any): void {
+    if (this.trajetFerme) return;
     if (this.activeHoldId && this.pendingHold?.dateExpiration
         && new Date(this.pendingHold.dateExpiration).getTime() > Date.now()) {
       if (place.id !== this.selectedSeat?.id) {
@@ -264,7 +281,7 @@ export class ReservationComponent implements OnInit {
   }
 
   confirmer(): void {
-    if (!this.selectedSeat) return;
+    if (!this.selectedSeat || this.trajetFerme) return;
     if (this.activeHoldId && this.pendingHold?.dateExpiration
         && new Date(this.pendingHold.dateExpiration).getTime() > Date.now()) {
       this.router.navigate(['/passager/paiement', this.activeHoldId]);

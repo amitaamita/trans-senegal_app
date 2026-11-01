@@ -18,7 +18,7 @@ const API = 'http://localhost:8080/api';
               <select class="form-select" formControlName="villeDepart">
                 <option value="">Choisir...</option>
                 @for (v of villes; track v) {
-                  <option [value]="v">{{v}}</option>
+                  <option [value]="v" [disabled]="v === form.value.villeArrivee">{{v}}</option>
                 }
               </select>
             </div>
@@ -32,7 +32,7 @@ const API = 'http://localhost:8080/api';
               <select class="form-select" formControlName="villeArrivee">
                 <option value="">Choisir...</option>
                 @for (v of villes; track v) {
-                  <option [value]="v">{{v}}</option>
+                  <option [value]="v" [disabled]="v === form.value.villeDepart">{{v}}</option>
                 }
               </select>
             </div>
@@ -208,7 +208,7 @@ export class RechercheComponent implements OnInit {
 
   search(): void {
     const v = this.form.value;
-    if (!v.villeDepart || !v.villeArrivee) return;
+    if (!v.villeDepart || !v.villeArrivee || v.villeDepart === v.villeArrivee) return;
     this.searching = true;
     this.searched = true;
     this.http.post<any[]>(`${API}/trajets/recherche`, v).subscribe({

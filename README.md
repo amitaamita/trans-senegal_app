@@ -307,11 +307,13 @@ Au premier démarrage, le backend crée automatiquement :
 - **Gestion des chauffeurs** : Ajouter et gérer les chauffeurs
 - **Suivi des réservations** : Voir les réservations sur les trajets de la compagnie
 - **Scan de billets** : Scanner le QR code d'un billet pour vérifier sa validité
+- **Profil** : Informations de la compagnie (agrément, responsable), modification du responsable
 
 ### Chauffeur
 - **Dashboard** : Résumé des trajets du jour et statistiques personnelles
 - **Mes trajets** : Liste des trajets assignés avec statut
 - **GPS temps réel** : Partage de la position GPS du bus via WebSocket, affichage sur carte Leaflet
+- **Profil** : Consultation de sa compagnie et de son permis, modification de l'email et du téléphone (le nom est géré par la compagnie)
 
 ### Administrateur
 - **Dashboard** : Statistiques générales (utilisateurs, trajets, revenus, graphiques Chart.js)
@@ -321,12 +323,17 @@ Au premier démarrage, le backend crée automatiquement :
 - **Gestion des chauffeurs** : CRUD de tous les chauffeurs
 - **Gestion des utilisateurs** : Liste et gestion de tous les utilisateurs du système
 - **Carte des bus** : Vue cartographique de tous les bus en circulation
+- **Profil** : Modification des informations personnelles
 
 ## API REST
 
 ### Authentification (publique)
 - `POST /api/auth/login` — Connexion (retourne un token JWT)
 - `POST /api/auth/inscription` — Inscription d'un passager
+
+### Profil (utilisateur connecté)
+- `GET /api/auth/me` — Informations du compte connecté
+- `PUT /api/auth/me` — Modification du profil
 
 ### Trajets (publique en lecture)
 - `GET /api/trajets/recherche?depart=X&arrivee=Y&date=Z` — Rechercher des trajets

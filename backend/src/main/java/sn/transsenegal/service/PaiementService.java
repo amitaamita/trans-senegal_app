@@ -87,7 +87,7 @@ public class PaiementService {
                     reservation.getCode(), transaction.getReference(), moyen);
             activiteService.enregistrerActivite("RESERVATION",
                     "Nouvelle réservation " + reservation.getCode() + " pour " + reservation.getTrajet().getGareDepart().getVille() + " → " + reservation.getTrajet().getGareArrivee().getVille(),
-                    reservation.getPassager().getEmail(), reservation.getPassager().getNom() + " " + reservation.getPassager().getPrenom());
+                    reservation.getPassager().getEmail(), reservation.getPassager().getPrenom() + " " + reservation.getPassager().getNom());
         } else {
             transaction.setStatut(StatutTransaction.ECHOUEE);
             transaction = transactionRepository.save(transaction);

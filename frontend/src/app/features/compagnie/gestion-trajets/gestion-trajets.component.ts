@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ApiService } from '../../../core/services/api.service';
@@ -11,7 +11,7 @@ interface Trajet {
   gareArrivee?: { id: number; nom: string; ville: string; };
   vehicule?: { id: number; immatriculation: string; marque: string; modele?: string; nbPlaces: number; type?: string; };
   chauffeur?: { id: number; nom: string; prenom: string; telephone?: string; adresse?: string; };
-  places?: { numero: string; reservee: boolean; }[];
+  places?: { numero: string; reservee: boolean; statut?: string; }[];
 }
 
 interface Gare { id: number; nom: string; ville: string; }
@@ -53,7 +53,7 @@ interface Chauffeur {
               <tr><th>Code</th><th>Départ</th><th>Arrivée</th><th>Date</th><th>Prix</th><th>Statut</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              <ng-container *ngFor="let t of filtered(); let i = index">
+              <ng-container *ngFor="let t of pageItems(); let i = index">
                 <tr [class]="'stagger-' + ((i % 4) + 2) + ' animate-fade-in-up'" style="opacity:0">
                   <td data-label="Code"><strong>{{ t.code }}</strong></td>
                   <td data-label="Départ">{{ t.gareDepart?.ville || t.villeDepart }}</td>
@@ -82,6 +82,15 @@ interface Chauffeur {
               <tr *ngIf="filtered().length === 0"><td colspan="7" class="empty-cell">Aucun trajet trouvé</td></tr>
             </tbody>
           </table>
+        </div>
+        <div class="pagination" *ngIf="totalPages() > 1">
+          <button class="btn-page" (click)="goToPage(currentPage() - 1)" [disabled]="currentPage() === 1">
+            <span class="material-icons">chevron_left</span>Précédent
+          </button>
+          <span class="page-info">Page {{ currentPage() }} / {{ totalPages() }}</span>
+          <button class="btn-page" (click)="goToPage(currentPage() + 1)" [disabled]="currentPage() === totalPages()">
+            Suivant<span class="material-icons">chevron_right</span>
+          </button>
         </div>
       </div>
 
@@ -120,9 +129,9 @@ interface Chauffeur {
               <span *ngIf="t.chauffeur; else noReservationDriver">{{ t.chauffeur.prenom }} {{ t.chauffeur.nom }}</span>
               <ng-template #noReservationDriver>Aucun chauffeur affecté à ce trajet</ng-template>
             </div>
-            <div class="places-summary"><strong>Places du trajet</strong><span class="place-legend"><i class="seat-free"></i> Libre</span><span class="place-legend"><i class="seat-reserved"></i> Réservée</span></div>
+            <div class="places-summary"><strong>Places du trajet</strong><span class="place-legend"><i class="seat-free"></i> Libre</span><span class="place-legend" title="En attente de paiement"><i class="seat-pending"></i> Réservée</span><span class="place-legend" title="Payée"><i class="seat-reserved"></i> Occupée</span></div>
             <div class="places-list">
-              <span *ngFor="let place of t.places" class="seat-number" [class.reserved]="place.reservee">{{ place.numero }}</span>
+              <span *ngFor="let place of t.places" class="seat-number" [class.reserved]="place.statut === 'OCCUPEE' || (place.reservee && place.statut !== 'RESERVEE')" [class.pending]="place.statut === 'RESERVEE'" [title]="place.statut === 'OCCUPEE' ? 'Place ' + place.numero + ' : payée' : place.statut === 'RESERVEE' ? 'Place ' + place.numero + ' : en attente de paiement' : 'Place ' + place.numero + ' : libre'">{{ place.numero }}</span>
               <span *ngIf="!t.places?.length" class="empty-places">Aucune place disponible</span>
             </div>
           </div>
@@ -293,22 +302,30 @@ interface Chauffeur {
     .btn-icon.btn-danger .material-icons { color: #fff; }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; }
     .badge-info { background: rgba(26,115,232,0.12); color: var(--primary); }
-    .badge-success { background: rgba(0,200,83,0.12); color: var(--success); }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }
     .badge-secondary { background: var(--bg-primary); color: var(--text-muted); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
+    .pagination { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 18px; border-top: 1px solid var(--border-light); }
+    .btn-page { display: inline-flex; align-items: center; gap: 2px; padding: 7px 14px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--bg-card); color: var(--text-primary); font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    .btn-page .material-icons { font-size: 18px; }
+    .btn-page:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+    .btn-page:disabled { opacity: 0.45; cursor: not-allowed; }
+    .page-info { font-size: 13px; color: var(--text-secondary); font-weight: 600; }
     .reservation-driver { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text-secondary); font-size: 13px; }
     .reservation-driver strong { color: var(--text-primary); }
-    .places-summary { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; color: var(--text-secondary); font-size: 12px; }
+    .places-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 8px; color: var(--text-secondary); font-size: 12px; }
     .place-legend { display: inline-flex; align-items: center; gap: 5px; }
     .place-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-    .seat-free { background: var(--bg-card); border: 1px solid var(--border); }
-    .seat-reserved { background: #ef5350; }
+    .seat-free { background: var(--success-light); border: 1px solid var(--success); }
+    .seat-reserved { background: var(--danger); }
+    .seat-pending { background: var(--warning); }
     .places-list { display: flex; flex-wrap: wrap; gap: 6px; }
-    .seat-number { position: relative; min-width: 42px; height: 36px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 11px 11px 7px 7px; background: var(--bg-elevated, #fff); color: var(--text-primary); font-size: 12px; font-weight: 700; box-shadow: inset 0 -5px 0 rgba(0,0,0,0.12), 0 2px 4px rgba(0,0,0,0.08); }
+    .seat-number { position: relative; min-width: 42px; height: 36px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--success); border-radius: 11px 11px 7px 7px; background: var(--success-light); color: var(--success-text); font-size: 12px; font-weight: 700; box-shadow: inset 0 -5px 0 rgba(0,0,0,0.12), 0 2px 4px rgba(0,0,0,0.08); }
     .seat-number::before { content: ''; position: absolute; top: 4px; left: 6px; right: 6px; height: 6px; border-radius: 5px; background: rgba(255,255,255,0.16); pointer-events: none; }
     .seat-number::after { content: ''; position: absolute; left: 6px; right: 6px; bottom: 4px; height: 3px; border-radius: 3px; background: rgba(0,0,0,0.14); pointer-events: none; }
-    .seat-number.reserved { background: #ef5350; border-color: #ef5350; color: #fff; box-shadow: inset 0 -5px 0 rgba(160,0,0,0.2), 0 2px 4px rgba(0,0,0,0.12); }
+    .seat-number.reserved { background: var(--danger); border-color: var(--danger); color: #fff; box-shadow: inset 0 -5px 0 rgba(160,0,0,0.2), 0 2px 4px rgba(0,0,0,0.12); }
     .seat-number.reserved::after { background: rgba(120,0,0,0.2); }
+    .seat-number.pending { background: var(--warning); border-color: var(--warning); color: #1a1a2e; box-shadow: inset 0 -5px 0 rgba(120,70,0,0.2), 0 2px 4px rgba(0,0,0,0.12); }
     .empty-places { color: var(--text-muted); font-size: 12px; }
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }
     .modal-content { background: var(--bg-card, #fff); border-radius: 20px; width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 64px rgba(0,0,0,0.2); }
@@ -360,10 +377,20 @@ export class GestionTrajetsComponent implements OnInit {
 
   filtered = signal<Trajet[]>([]);
 
+  readonly pageSize = 10;
+  page = signal(1);
+  totalPages = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
+  currentPage = computed(() => Math.min(this.page(), this.totalPages()));
+  pageItems = computed(() => this.filtered().slice((this.currentPage() - 1) * this.pageSize, this.currentPage() * this.pageSize));
+
+  goToPage(p: number): void {
+    this.page.set(Math.min(Math.max(1, p), this.totalPages()));
+  }
+
   ngOnInit(): void {
     this.loadTrajets();
     this.loadResources();
-    this.searchCtrl.valueChanges.subscribe(() => this.applyFilter());
+    this.searchCtrl.valueChanges.subscribe(() => { this.page.set(1); this.applyFilter(); });
   }
 
   private loadResources(): void {

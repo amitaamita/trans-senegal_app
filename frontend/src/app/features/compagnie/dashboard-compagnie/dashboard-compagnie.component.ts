@@ -60,7 +60,7 @@ interface RecentReservation {
           </div>
         </div>
         <div class="stat-card stagger-5 animate-fade-in-up" style="opacity:0">
-          <div class="stat-icon" style="background:rgba(156,39,176,0.1);color:#9c27b0;"><span class="material-icons">directions_bus</span></div>
+          <div class="stat-icon" style="background:rgba(156,39,176,0.1);color:var(--purple);"><span class="material-icons">directions_bus</span></div>
           <div class="stat-info">
             <div class="stat-value">{{ stats().vehiculesActifs }}</div>
             <div class="stat-label">Véhicules</div>
@@ -180,8 +180,8 @@ interface RecentReservation {
     .data-table tr:hover td { background: var(--primary-light); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 32px !important; }
     .badge { padding: 3px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; }
-    .badge-success { background: rgba(0,200,83,0.12); color: #00c853; }
-    .badge-warning { background: rgba(255,152,0,0.12); color: #ff9800; }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }
+    .badge-warning { background: rgba(255,152,0,0.12); color: var(--warning-text); }
     .badge-danger { background: rgba(244,67,54,0.12); color: #f44336; }
     .badge-info { background: rgba(26,115,232,0.12); color: #1a73e8; }
     @media (max-width: 1024px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } .charts-grid { grid-template-columns: 1fr; } }

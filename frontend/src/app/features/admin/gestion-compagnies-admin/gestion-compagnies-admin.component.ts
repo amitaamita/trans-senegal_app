@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ApiService } from '../../../core/services/api.service';
@@ -36,7 +36,7 @@ interface Compagnie {
               <tr><th>Nom compagnie</th><th>Agrément</th><th>Responsable</th><th>Email</th><th>Téléphone</th><th>Statut</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              <tr *ngFor="let c of filtered()">
+              <tr *ngFor="let c of pageItems()">
                 <td data-label="Nom compagnie" [title]="c.nomCompagnie"><strong>{{ c.nomCompagnie }}</strong></td>
                 <td data-label="Agrément" [title]="c.numeroAgrement || '-'">{{ c.numeroAgrement || '-' }}</td>
                 <td data-label="Responsable" [title]="c.prenom + ' ' + c.nom">{{ c.prenom }} {{ c.nom }}</td>
@@ -62,6 +62,15 @@ interface Compagnie {
               <tr *ngIf="filtered().length === 0"><td colspan="7" class="empty-cell">Aucune compagnie trouvée</td></tr>
             </tbody>
           </table>
+        </div>
+        <div class="pagination" *ngIf="totalPages() > 1">
+          <button class="btn-page" (click)="goToPage(currentPage() - 1)" [disabled]="currentPage() === 1">
+            <span class="material-icons">chevron_left</span>Précédent
+          </button>
+          <span class="page-info">Page {{ currentPage() }} / {{ totalPages() }}</span>
+          <button class="btn-page" (click)="goToPage(currentPage() + 1)" [disabled]="currentPage() === totalPages()">
+            Suivant<span class="material-icons">chevron_right</span>
+          </button>
         </div>
       </div>
 
@@ -180,6 +189,16 @@ interface Compagnie {
     .data-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
     .data-table th { text-align: left; padding: 14px 18px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid var(--border-light, #e8eaed); background: var(--bg-secondary); }
     .data-table td { padding: 14px 18px; color: var(--text-primary); border-bottom: 1px solid var(--border-light, #e8eaed); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* Largeurs : nom et agrément affichés en entier, statut et actions resserrés */
+    @media (min-width: 769px) {
+      .data-table th:nth-child(1) { width: 20.5%; }
+      .data-table th:nth-child(2) { width: 16%; }
+      .data-table th:nth-child(3) { width: 12.5%; }
+      .data-table th:nth-child(4) { width: 16%; }
+      .data-table th:nth-child(5) { width: 13.5%; }
+      .data-table th:nth-child(6) { width: 8%; }
+      .data-table th:nth-child(7) { width: 13.5%; }
+    }
     .data-table tr:hover td { background: rgba(26,115,232,0.02); }
     .actions-cell { white-space: nowrap; }
     .btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; background: none; border: none; cursor: pointer; border-radius: 10px; color: var(--text-secondary); transition: all 0.2s; }
@@ -189,9 +208,15 @@ interface Compagnie {
     .btn-icon.btn-danger:hover { background: var(--danger-light); color: var(--danger); }
     @media (max-width: 768px) { .data-table { table-layout: auto; } .data-table td { white-space: normal; overflow: visible; overflow-wrap: anywhere; } }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; }
-    .badge-success { background: rgba(0,200,83,0.12); color: #00c853; }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }
     .badge-danger { background: rgba(244,67,54,0.12); color: #f44336; }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
+    .pagination { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 18px; border-top: 1px solid var(--border-light); }
+    .btn-page { display: inline-flex; align-items: center; gap: 2px; padding: 7px 14px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--bg-card); color: var(--text-primary); font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    .btn-page .material-icons { font-size: 18px; }
+    .btn-page:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+    .btn-page:disabled { opacity: 0.45; cursor: not-allowed; }
+    .page-info { font-size: 13px; color: var(--text-secondary); font-weight: 600; }
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }
     .modal-content { background: var(--bg-card, #fff); border-radius: 20px; width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 64px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 24px 28px; border-bottom: 1px solid var(--border-light, #e8eaed); }
@@ -245,9 +270,19 @@ export class GestionCompagniesAdminComponent implements OnInit {
 
   rows = this.fb.array([this.createRow()]);
 
+  readonly pageSize = 10;
+  page = signal(1);
+  totalPages = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
+  currentPage = computed(() => Math.min(this.page(), this.totalPages()));
+  pageItems = computed(() => this.filtered().slice((this.currentPage() - 1) * this.pageSize, this.currentPage() * this.pageSize));
+
+  goToPage(p: number): void {
+    this.page.set(Math.min(Math.max(1, p), this.totalPages()));
+  }
+
   ngOnInit(): void {
     this.loadCompagnies();
-    this.searchCtrl.valueChanges.subscribe(() => this.applyFilter());
+    this.searchCtrl.valueChanges.subscribe(() => { this.page.set(1); this.applyFilter(); });
   }
 
   private createRow(): FormGroup {

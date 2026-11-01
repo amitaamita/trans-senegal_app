@@ -130,7 +130,7 @@ interface Chauffeur {
     .btn-icon:hover { background: var(--bg-body, #f0f0f0); }
     .btn-icon.btn-danger:hover { background: rgba(244,67,54,0.1); }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; display: inline-block; }
-    .badge-success { background: rgba(0,200,83,0.12); color: #00c853; }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }
     .badge-danger { background: rgba(244,67,54,0.12); color: #f44336; }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }

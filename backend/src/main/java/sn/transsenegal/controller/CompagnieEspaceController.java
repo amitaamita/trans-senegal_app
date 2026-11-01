@@ -566,7 +566,7 @@ public class CompagnieEspaceController {
             map.put("code", r.getCode());
             map.put("statut", "CONFIRMEE");
             if (r.getPassager() != null) {
-                map.put("passager", r.getPassager().getNom() + " " + r.getPassager().getPrenom());
+                map.put("passager", r.getPassager().getPrenom() + " " + r.getPassager().getNom());
                 map.put("telephone", r.getPassager().getTelephone());
             }
             if (r.getTrajet() != null) {

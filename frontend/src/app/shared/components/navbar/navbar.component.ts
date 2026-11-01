@@ -187,7 +187,7 @@ import { ThemeService } from '../../../core/services/theme.service';
     .user-menu:hover { background: rgba(255,255,255,0.2); }
     .user-avatar {
       width: 32px; height: 32px; border-radius: 50%;
-      background: var(--secondary); color: #fff;
+      background: var(--secondary-dark); color: var(--on-secondary);
       display: flex; align-items: center; justify-content: center;
       font-size: 0.8rem; font-weight: 700; flex-shrink: 0;
     }

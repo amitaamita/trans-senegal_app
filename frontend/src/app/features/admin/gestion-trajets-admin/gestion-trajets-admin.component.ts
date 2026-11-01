@@ -143,7 +143,7 @@ interface Chauffeur { id: number; nom: string; prenom: string; }
     .btn-icon.btn-danger:hover { background: rgba(244,67,54,0.1); }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; }
     .badge-info { background: rgba(26,115,232,0.12); color: #1a73e8; }
-    .badge-success { background: rgba(0,200,83,0.12); color: #00c853; }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }
     .badge-secondary { background: rgba(0,0,0,0.06); color: var(--text-muted); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }

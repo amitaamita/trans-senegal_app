@@ -177,8 +177,8 @@ interface Vehicule {
     .btn-icon.btn-danger:hover { background: rgba(244,67,54,0.1); }
     .badge { padding: 3px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; }
     .badge-info { background: rgba(26,115,232,0.12); color: #1a73e8; }
-    .badge-warning { background: rgba(255,152,0,0.12); color: #ff9800; }
-    .badge-success { background: rgba(0,200,83,0.12); color: #00c853; }
+    .badge-warning { background: rgba(255,152,0,0.12); color: var(--warning-text); }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }
     .modal-content { background: var(--bg-card, #fff); border-radius: 20px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 64px rgba(0,0,0,0.2); }

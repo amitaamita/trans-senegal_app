@@ -167,7 +167,7 @@ interface ChauffeurStats { completedTrips: number; assignedTrips: number; }
     .trajet-time { font-size: 13px; color: var(--text-muted); }
     .badge { padding: 3px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; }
     .badge-info { background: rgba(26,115,232,0.12); color: var(--primary); }
-    .badge-success { background: rgba(0,200,83,0.12); color: var(--success); }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }
     .badge-secondary { background: var(--bg-primary); color: var(--text-muted); }
     .btn-sm { padding: 8px 14px; font-size: 13px; }
     .empty-trajets { grid-column: 1 / -1; text-align: center; padding: 56px 20px; border-radius: 18px; border: 1px dashed var(--border); background: var(--bg-card); color: var(--text-muted); }

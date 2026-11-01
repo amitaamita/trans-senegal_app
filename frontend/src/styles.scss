@@ -20,7 +20,7 @@
   --bg-body: #f5f7fa;
   --text-primary: #1a1a2e;
   --text-secondary: #5f6368;
-  --text-muted: #9aa0a6;
+  --text-muted: #80868b;
   --border: #e0e0e0;
   --border-light: #f0f0f0;
   --shadow-sm: 0 1px 3px rgba(0,0,0,0.06);
@@ -49,6 +49,14 @@
   --danger-light: #ffebee;
   --info: #00b0ff;
   --info-light: #e1f5fe;
+  /* Couleurs de texte lisibles sur fond clair (badges, sièges, puces) */
+  --success-text: #0a8a3a;
+  --warning-text: #b45309;
+  --danger-text: #d50032;
+  --secondary-text: #c43e00;
+  --purple: #9c27b0;
+  --purple-text: #7b1fa2;
+  --on-secondary: #fff;
   --navbar-height: 70px;
   --sidebar-width: 280px;
   --sidebar-collapsed: 72px;
@@ -93,6 +101,13 @@
   --warning-light: #2a2510;
   --danger-light: #2a1518;
   --info-light: #0d1f2d;
+  --success-text: #4ade80;
+  --warning-text: #fbbf24;
+  --danger-text: #ff6b81;
+  --secondary-text: #ffb74d;
+  --purple: #ce93d8;
+  --purple-text: #ce93d8;
+  --on-secondary: #0d1117;
   --chart-track-bg: #141922;
   --navbar-bg: rgba(22, 27, 34, 0.96);
   /* Texte foncé sur les dégradés clairs du mode sombre pour garder un bon contraste */
@@ -455,11 +470,11 @@ body {
 }
 
 .badge-primary { background: var(--primary-light); color: var(--primary); }
-.badge-success { background: var(--success-light); color: var(--success); }
-.badge-warning { background: var(--warning-light); color: var(--warning); }
-.badge-danger { background: var(--danger-light); color: var(--danger); }
+.badge-success { background: var(--success-light); color: var(--success-text); }
+.badge-warning { background: var(--warning-light); color: var(--warning-text); }
+.badge-danger { background: var(--danger-light); color: var(--danger-text); }
 .badge-info { background: var(--info-light); color: var(--info); }
-.badge-secondary { background: var(--secondary-light); color: var(--secondary); }
+.badge-secondary { background: var(--secondary-light); color: var(--secondary-text); }
 
 /* ---------- Loading / Shimmer ---------- */
 .shimmer {
@@ -569,7 +584,7 @@ body {
 
 .seat-libre {
   background: var(--success-light);
-  color: var(--success);
+  color: var(--success-text);
   border-color: var(--success);
 }
 .seat-libre:hover {
@@ -579,16 +594,16 @@ body {
 }
 
 .seat-reservee {
-  background: var(--primary-light);
-  color: var(--primary);
-  border-color: var(--primary);
+  background: var(--warning-light);
+  color: var(--warning-text);
+  border-color: var(--warning);
   cursor: not-allowed;
 }
 
 .seat-occupee {
-  background: var(--bg-primary);
-  color: var(--text-muted);
-  border-color: var(--border);
+  background: var(--danger-light);
+  color: var(--danger-text);
+  border-color: var(--danger);
   cursor: not-allowed;
 }
 

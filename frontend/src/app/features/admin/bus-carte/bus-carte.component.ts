@@ -111,7 +111,7 @@ interface BusActif {
     .btn-refresh:hover { opacity: 1; transform: rotate(45deg); }
     .live-badge {
       display: inline-flex; align-items: center; gap: 5px;
-      font-size: 10px; font-weight: 800; color: var(--success); background: var(--success-light);
+      font-size: 10px; font-weight: 800; color: var(--success-text); background: var(--success-light);
       padding: 3px 8px; border-radius: 12px; letter-spacing: 0.5px;
     }
     .live-dot { width: 6px; height: 6px; border-radius: 50%; background: #16a34a; animation: pulse 1.5s infinite; }
@@ -129,7 +129,7 @@ interface BusActif {
       font-size: 12px; font-weight: 500;
     }
     .stat-pill.moving { background: var(--primary-light); color: var(--primary); }
-    .stat-pill.stopped { background: var(--secondary-light); color: var(--secondary); }
+    .stat-pill.stopped { background: var(--secondary-light); color: var(--secondary-text); }
     .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
     .dot.pulse-blue { background: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.25); }
     .dot.dot-orange { background: #f97316; }
@@ -157,7 +157,7 @@ interface BusActif {
     .bus-item-vehicule { display: flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; color: var(--text-secondary); margin-top: 2px; }
     .inline-icon { font-size: 13px; }
     .status-chip { font-size: 10px; font-weight: 700; padding: 3px 6px; border-radius: 6px; white-space: nowrap; }
-    .status-chip.chip-moving { background: var(--success-light); color: var(--success); }
+    .status-chip.chip-moving { background: var(--success-light); color: var(--success-text); }
     .status-chip.chip-stopped { background: var(--danger-light); color: var(--danger); }
     .empty-state { text-align: center; padding: 18px 12px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
     .empty-icon { font-size: 28px; display: block; margin-bottom: 6px; opacity: 0.8; color: var(--text-muted); }

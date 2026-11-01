@@ -121,9 +121,9 @@ interface ScanEntry {
       border-color: var(--primary, #1a73e8);
     }
     .history-status { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; flex-shrink: 0; }
-    .history-status.s-valid { background: rgba(0,200,83,0.15); color: var(--success); }
+    .history-status.s-valid { background: rgba(0,200,83,0.15); color: var(--success-text); }
     .history-status.s-invalid { background: rgba(244,67,54,0.15); color: var(--danger); }
-    .history-status.s-used { background: rgba(255,152,0,0.15); color: var(--warning); }
+    .history-status.s-used { background: rgba(255,152,0,0.15); color: var(--warning-text); }
     .history-info { display: flex; flex-direction: column; gap: 3px; }
     .history-code { font-size: 14px; font-weight: 700; color: var(--text-primary); letter-spacing: 0.3px; }
     .history-time { font-size: 12px; color: var(--text-secondary); }

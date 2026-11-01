@@ -115,7 +115,7 @@ public class AdminController {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.CONFLICT, "Un compte avec cet email existe déjà");
         }
-        if (utilisateurRepository.existsByTelephone(telephone)) {
+        if (utilisateurRepository.existsByTelephone(sn.transsenegal.entity.Utilisateur.normaliserTelephone(telephone))) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.CONFLICT, "Un compte avec ce numéro de téléphone existe déjà");
         }

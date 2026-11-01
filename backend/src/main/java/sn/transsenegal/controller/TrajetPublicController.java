@@ -122,7 +122,7 @@ public class TrajetPublicController {
             map.put("vehicule", t.getVehicule().getMarque() + " " + t.getVehicule().getModele());
         }
         if (t.getChauffeur() != null) {
-            map.put("chauffeur", t.getChauffeur().getNom() + " " + t.getChauffeur().getPrenom());
+            map.put("chauffeur", t.getChauffeur().getPrenom() + " " + t.getChauffeur().getNom());
         }
         if (t.getGareDepart() != null) {
             map.put("gareDepart", Map.of(

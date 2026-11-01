@@ -281,8 +281,8 @@ interface Vehicule {
     .vehicle-actions { display: flex; gap: 8px; }
     .badge { padding: 3px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; }
     .badge-info { background: rgba(26,115,232,0.12); color: var(--primary); }
-    .badge-warning { background: rgba(255,152,0,0.12); color: var(--warning); }
-    .badge-success { background: rgba(0,200,83,0.12); color: var(--success); }
+    .badge-warning { background: rgba(255,152,0,0.12); color: var(--warning-text); }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }
     .empty-grid { grid-column: 1 / -1; text-align: center; padding: 60px 20px; }
     .empty-grid h3 { color: var(--text-primary); margin: 10px 0 6px; }
     .empty-grid p { color: var(--text-muted); }

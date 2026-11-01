@@ -121,7 +121,7 @@ interface BilletData {
         <div class="ticket-details">
           <div class="detail-item">
             <span class="detail-label">Passager</span>
-            <span class="detail-value">{{ billet()!.passager.nom }} {{ billet()!.passager.prenom }}</span>
+            <span class="detail-value">{{ billet()!.passager.prenom }} {{ billet()!.passager.nom }}</span>
           </div>
           <div class="detail-item">
             <span class="detail-label">Siège</span>
@@ -207,7 +207,7 @@ interface BilletData {
     .qr-text { font-size: 12px; color: var(--text-muted); margin-top: 10px; }
     .ticket-actions { display: flex; gap: 12px; padding: 0 28px 28px; justify-content: center; }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; display: inline-block; width: fit-content; }
-    .badge-success { background: rgba(0,200,83,0.12); color: #00c853; }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }
     .badge-info { background: rgba(26,115,232,0.12); color: #1a73e8; }
     .badge-danger { background: rgba(244,67,54,0.12); color: #f44336; }
     .vehicule-plate { font-size: 15px; font-weight: 800; color: var(--text-primary); letter-spacing: 0.5px; }

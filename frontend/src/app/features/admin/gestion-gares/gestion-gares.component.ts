@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
@@ -40,7 +40,7 @@ interface Gare {
               <tr><th>Nom</th><th>Ville</th><th>Adresse</th><th>Latitude</th><th>Longitude</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              <tr *ngFor="let g of filtered(); let i = index"
+              <tr *ngFor="let g of pageItems(); let i = index"
                   [class]="'stagger-' + ((i % 4) + 2) + ' animate-fade-in-up'" style="opacity:0">
                 <td data-label="Nom"><strong>{{ g.nom }}</strong></td>
                 <td data-label="Ville">{{ g.ville }}</td>
@@ -59,6 +59,15 @@ interface Gare {
               <tr *ngIf="filtered().length === 0"><td colspan="6" class="empty-cell">Aucune gare trouvée</td></tr>
             </tbody>
           </table>
+        </div>
+        <div class="pagination" *ngIf="totalPages() > 1">
+          <button class="btn-page" (click)="goToPage(currentPage() - 1)" [disabled]="currentPage() === 1">
+            <span class="material-icons">chevron_left</span>Précédent
+          </button>
+          <span class="page-info">Page {{ currentPage() }} / {{ totalPages() }}</span>
+          <button class="btn-page" (click)="goToPage(currentPage() + 1)" [disabled]="currentPage() === totalPages()">
+            Suivant<span class="material-icons">chevron_right</span>
+          </button>
         </div>
       </div>
 
@@ -164,6 +173,12 @@ interface Gare {
     .btn-icon.btn-danger { color: var(--danger); background: none; }
     .btn-icon.btn-danger:hover { background: var(--danger-light); color: var(--danger); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
+    .pagination { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 18px; border-top: 1px solid var(--border-light); }
+    .btn-page { display: inline-flex; align-items: center; gap: 2px; padding: 7px 14px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--bg-card); color: var(--text-primary); font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    .btn-page .material-icons { font-size: 18px; }
+    .btn-page:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+    .btn-page:disabled { opacity: 0.45; cursor: not-allowed; }
+    .page-info { font-size: 13px; color: var(--text-secondary); font-weight: 600; }
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px); }
     .modal-content { background: var(--bg-card, #fff); border-radius: 20px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 64px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 24px 28px; border-bottom: 1px solid var(--border-light, #e8eaed); }
@@ -209,9 +224,19 @@ export class GestionGaresComponent implements OnInit {
 
   filtered = signal<Gare[]>([]);
 
+  readonly pageSize = 10;
+  page = signal(1);
+  totalPages = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
+  currentPage = computed(() => Math.min(this.page(), this.totalPages()));
+  pageItems = computed(() => this.filtered().slice((this.currentPage() - 1) * this.pageSize, this.currentPage() * this.pageSize));
+
+  goToPage(p: number): void {
+    this.page.set(Math.min(Math.max(1, p), this.totalPages()));
+  }
+
   ngOnInit(): void {
     this.loadGares();
-    this.searchCtrl.valueChanges.subscribe(() => this.applyFilter());
+    this.searchCtrl.valueChanges.subscribe(() => { this.page.set(1); this.applyFilter(); });
   }
 
   private createRow(): FormGroup {

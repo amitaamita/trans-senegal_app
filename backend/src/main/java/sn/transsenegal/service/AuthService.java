@@ -100,8 +100,8 @@ public class AuthService {
 
         log.info("Nouvel utilisateur inscrit: {} avec le rôle {}", utilisateur.getEmail(), utilisateur.getRole());
         activiteService.enregistrerActivite("INSCRIPTION",
-                "Nouvel utilisateur " + utilisateur.getRole().name() + " : " + utilisateur.getNom() + " " + utilisateur.getPrenom(),
-                utilisateur.getEmail(), utilisateur.getNom() + " " + utilisateur.getPrenom());
+                "Nouvel utilisateur " + utilisateur.getRole().name() + " : " + utilisateur.getPrenom() + " " + utilisateur.getNom(),
+                utilisateur.getEmail(), utilisateur.getPrenom() + " " + utilisateur.getNom());
 
         return AuthResponse.builder()
                 .token(token)
@@ -134,8 +134,8 @@ public class AuthService {
 
         log.info("Connexion réussie: {}", utilisateur.getEmail());
         activiteService.enregistrerActivite("CONNEXION",
-                "Connexion de " + utilisateur.getRole().name() + " : " + utilisateur.getNom() + " " + utilisateur.getPrenom(),
-                utilisateur.getEmail(), utilisateur.getNom() + " " + utilisateur.getPrenom());
+                "Connexion de " + utilisateur.getRole().name() + " : " + utilisateur.getPrenom() + " " + utilisateur.getNom(),
+                utilisateur.getEmail(), utilisateur.getPrenom() + " " + utilisateur.getNom());
 
         return AuthResponse.builder()
                 .token(token)
@@ -163,7 +163,7 @@ public class AuthService {
     public AuthResponse updateProfil(ProfilRequest request) {
         Utilisateur utilisateur = getCurrentUser();
         String email = request.getEmail().trim();
-        String telephone = request.getTelephone() == null ? "" : request.getTelephone().trim();
+        String telephone = request.getTelephone() == null ? "" : Utilisateur.normaliserTelephone(request.getTelephone());
 
         if (!email.equalsIgnoreCase(utilisateur.getEmail()) && utilisateurRepository.existsByEmail(email)) {
             throw new RuntimeException("Un compte avec cet email existe déjà");
@@ -173,8 +173,11 @@ public class AuthService {
             throw new RuntimeException("Un compte avec ce numéro de téléphone existe déjà");
         }
 
-        utilisateur.setNom(request.getNom().trim());
-        utilisateur.setPrenom(request.getPrenom().trim());
+        // Le nom d'un chauffeur est géré par sa compagnie
+        if (utilisateur.getRole() != Role.CHAUFFEUR) {
+            utilisateur.setNom(request.getNom().trim());
+            utilisateur.setPrenom(request.getPrenom().trim());
+        }
         utilisateur.setEmail(email);
         if (!telephone.isEmpty()) utilisateur.setTelephone(telephone);
         utilisateurRepository.save(utilisateur);

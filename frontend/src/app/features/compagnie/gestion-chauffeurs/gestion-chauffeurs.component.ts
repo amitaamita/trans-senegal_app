@@ -45,7 +45,7 @@ interface Chauffeur {
               <tr><th>Nom</th><th>Prénom</th><th>Téléphone</th><th>Adresse</th><th>N° Permis</th><th>Expiration permis</th><th>Disponible</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              <tr *ngFor="let c of filteredChauffeurs(); let i = index"
+              <tr *ngFor="let c of pageItems(); let i = index"
                   [class]="'stagger-' + ((i % 4) + 2) + ' animate-fade-in-up'" style="opacity:0">
                 <td data-label="Nom"><strong>{{ c.nom }}</strong></td>
                 <td data-label="Prénom">{{ c.prenom }}</td>
@@ -67,6 +67,15 @@ interface Chauffeur {
               <tr *ngIf="filteredChauffeurs().length === 0"><td colspan="8" class="empty-cell">Aucun chauffeur trouvé</td></tr>
             </tbody>
           </table>
+        </div>
+        <div class="pagination" *ngIf="totalPages() > 1">
+          <button class="btn-page" (click)="goToPage(currentPage() - 1)" [disabled]="currentPage() === 1">
+            <span class="material-icons">chevron_left</span>Précédent
+          </button>
+          <span class="page-info">Page {{ currentPage() }} / {{ totalPages() }}</span>
+          <button class="btn-page" (click)="goToPage(currentPage() + 1)" [disabled]="currentPage() === totalPages()">
+            Suivant<span class="material-icons">chevron_right</span>
+          </button>
         </div>
       </div>
 
@@ -195,9 +204,15 @@ interface Chauffeur {
     .btn-icon.icon-delete:hover { background: var(--danger-light); }
     .btn-leading-icon { font-size: 20px; vertical-align: middle; margin-right: 4px; }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; display: inline-block; }
-    .badge-success { background: rgba(0,200,83,0.12); color: var(--success); }
+    .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }
     .badge-danger { background: rgba(244,67,54,0.12); color: var(--danger); }
     .empty-cell { text-align: center; color: var(--text-muted); padding: 40px !important; }
+    .pagination { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 18px; border-top: 1px solid var(--border-light); }
+    .btn-page { display: inline-flex; align-items: center; gap: 2px; padding: 7px 14px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--bg-card); color: var(--text-primary); font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    .btn-page .material-icons { font-size: 18px; }
+    .btn-page:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+    .btn-page:disabled { opacity: 0.45; cursor: not-allowed; }
+    .page-info { font-size: 13px; color: var(--text-secondary); font-weight: 600; }
     .shimmer-list { display: flex; flex-direction: column; gap: 12px; }
     .shimmer-card { border-radius: 12px; background: linear-gradient(90deg, var(--bg-card,#f0f0f0) 25%, rgba(0,0,0,0.06) 50%, var(--bg-card,#f0f0f0) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
     @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
@@ -246,13 +261,27 @@ export class GestionChauffeursComponent implements OnInit {
     telephone: ['', Validators.required],
     adresse: [''],
     numeroPermis: ['', Validators.required],
-    dateExpirationPermis: [''],
+    dateExpirationPermis: ['', Validators.required],
     motDePasse: [''],
   });
 
   rows = this.fb.array([this.createRow()]);
 
+  readonly pageSize = 10;
+  page = signal(1);
+
+  totalPages(): number { return Math.max(1, Math.ceil(this.filteredChauffeurs().length / this.pageSize)); }
+  currentPage(): number { return Math.min(this.page(), this.totalPages()); }
+  pageItems(): Chauffeur[] {
+    return this.filteredChauffeurs().slice((this.currentPage() - 1) * this.pageSize, this.currentPage() * this.pageSize);
+  }
+
+  goToPage(p: number): void {
+    this.page.set(Math.min(Math.max(1, p), this.totalPages()));
+  }
+
   ngOnInit(): void {
+    this.searchCtrl.valueChanges.subscribe(() => this.page.set(1));
     this.reload();
   }
 
@@ -273,7 +302,7 @@ export class GestionChauffeursComponent implements OnInit {
       telephone: ['', Validators.required],
       adresse: [''],
       numeroPermis: ['', Validators.required],
-      dateExpirationPermis: [''],
+      dateExpirationPermis: ['', Validators.required],
       motDePasse: [''],
     });
   }
@@ -324,7 +353,7 @@ export class GestionChauffeursComponent implements OnInit {
 
     if (this.rows.invalid) {
       this.rows.markAllAsTouched();
-      this.saveError.set('Veuillez renseigner le nom, le prénom, un email valide, le téléphone et le numéro de permis.');
+      this.saveError.set('Veuillez renseigner le nom, le prénom, un email valide, le téléphone, le numéro de permis et sa date d\'expiration.');
       return;
     }
 

@@ -51,4 +51,17 @@ public class Utilisateur {
 
     @Column(name = "date_creation", nullable = false, updatable = false)
     private LocalDateTime dateCreation = LocalDateTime.now();
+
+    public void setTelephone(String telephone) {
+        this.telephone = normaliserTelephone(telephone);
+    }
+
+    // Même format partout : +221 suivi des 9 chiffres (77 123 45 67 -> +221771234567)
+    public static String normaliserTelephone(String telephone) {
+        if (telephone == null) return null;
+        String chiffres = telephone.replaceAll("\\D", "");
+        if (chiffres.length() == 9) return "+221" + chiffres;
+        if (chiffres.length() == 12 && chiffres.startsWith("221")) return "+" + chiffres;
+        return telephone.trim();
+    }
 }

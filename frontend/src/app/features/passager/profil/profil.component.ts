@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { ThemeService } from '../../../core/services/theme.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -23,13 +23,28 @@ import { AuthService } from '../../../core/services/auth.service';
       <div class="profile-grid">
         <!-- Profile Card -->
         <div class="card profile-card stagger-2 animate-fade-in-up" style="opacity:0">
-          <div class="avatar-circle">
-            {{ initials() }}
-          </div>
-          <h2 class="profile-name">{{ form.get('prenom')?.value }} {{ form.get('nom')?.value }}</h2>
-          <p class="profile-email">{{ form.get('email')?.value }}</p>
-          <div class="profile-badge">
-            <span class="badge badge-info">{{ roleLabel() }}</span>
+          <div class="avatar-circle">{{ initials() }}</div>
+          <h2 class="profile-name">{{ displayName() }}</h2>
+          <p class="profile-email">{{ user()?.email }}</p>
+          <span class="badge" [ngClass]="'badge-' + role().toLowerCase()">{{ roleLabel() }}</span>
+
+          <div class="profile-infos">
+            <ng-container *ngIf="role() === 'COMPAGNIE'">
+              <div class="info-row"><span>Agrément</span><strong>{{ user()?.numeroAgrement || '—' }}</strong></div>
+              <div class="info-row"><span>Responsable</span><strong>{{ user()?.prenom }} {{ user()?.nom }}</strong></div>
+              <div class="info-row" *ngIf="user()?.adresse"><span>Adresse</span><strong>{{ user()?.adresse }}</strong></div>
+            </ng-container>
+            <ng-container *ngIf="role() === 'CHAUFFEUR'">
+              <div class="info-row"><span>Compagnie</span><strong>{{ user()?.compagnie?.nomCompagnie || '—' }}</strong></div>
+              <div class="info-row"><span>N° permis</span><strong>{{ user()?.numeroPermis || '—' }}</strong></div>
+              <div class="info-row">
+                <span>Expiration permis</span>
+                <strong [class.expire]="permisExpire()">
+                  {{ user()?.dateExpirationPermis ? (user()?.dateExpirationPermis | date:'dd/MM/yyyy') : '—' }}{{ permisExpire() ? ' (expiré)' : '' }}
+                </strong>
+              </div>
+            </ng-container>
+            <div class="info-row" *ngIf="user()?.dateCreation"><span>Membre depuis</span><strong>{{ user()?.dateCreation | date:'dd/MM/yyyy' }}</strong></div>
           </div>
         </div>
 
@@ -39,14 +54,17 @@ import { AuthService } from '../../../core/services/auth.service';
           <form [formGroup]="form" (ngSubmit)="save()" class="profile-form">
             <div class="form-row">
               <div class="form-group">
-                <label>Prénom</label>
+                <label>{{ role() === 'COMPAGNIE' ? 'Prénom du responsable' : 'Prénom' }}</label>
                 <input type="text" formControlName="prenom" class="form-control" placeholder="Prénom" />
               </div>
               <div class="form-group">
-                <label>Nom</label>
+                <label>{{ role() === 'COMPAGNIE' ? 'Nom du responsable' : 'Nom' }}</label>
                 <input type="text" formControlName="nom" class="form-control" placeholder="Nom" />
               </div>
             </div>
+            <p class="field-hint" *ngIf="role() === 'CHAUFFEUR'">
+              <span class="material-icons">info</span>Votre nom est géré par votre compagnie.
+            </p>
             <div class="form-group">
               <label>Email</label>
               <input type="email" formControlName="email" class="form-control" placeholder="Email" />
@@ -55,7 +73,7 @@ import { AuthService } from '../../../core/services/auth.service';
               <label>Téléphone</label>
               <input type="tel" formControlName="telephone" class="form-control" placeholder="+221 7X XXX XX XX" />
             </div>
-            <button type="submit" class="btn btn-primary btn-block" [disabled]="form.invalid">
+            <button type="submit" class="btn btn-primary btn-block" [disabled]="form.invalid || !modifie() || saving()">
               <span class="material-icons">save</span> Enregistrer les modifications
             </button>
           </form>
@@ -84,15 +102,26 @@ import { AuthService } from '../../../core/services/auth.service';
     .page-title { font-size: 28px; font-weight: 800; color: var(--text-primary); margin: 0; }
     .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--primary); text-decoration: none; font-weight: 600; white-space: nowrap; }
     .back-link:hover { color: var(--primary-dark); }
-    .profile-grid { display: grid; grid-template-columns: 280px 1fr; gap: 24px; }
-    .profile-card { text-align: center; padding: 40px 24px; grid-row: span 2; display: flex; flex-direction: column; align-items: center; }
+    .profile-grid { display: grid; grid-template-columns: 280px 1fr; gap: 24px; align-items: start; }
+    .profile-card { text-align: center; padding: 40px 24px 28px; grid-row: span 2; display: flex; flex-direction: column; align-items: center; }
     .avatar-circle {
-      width: 90px; height: 90px; border-radius: 50%; background: linear-gradient(135deg, var(--primary, #1a73e8), #6c5ce7);
-      display: flex; align-items: center; justify-content: center; color: #fff; font-size: 32px; font-weight: 800; margin-bottom: 16px; letter-spacing: 1px;
+      width: 90px; height: 90px; border-radius: 50%; background: var(--secondary-dark); color: var(--on-secondary);
+      display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 800; margin-bottom: 16px; letter-spacing: 1px;
     }
-    .profile-name { font-size: 20px; font-weight: 800; color: var(--text-primary); margin: 0 0 6px 0; }
-    .profile-email { font-size: 14px; color: var(--text-muted); margin: 0 0 16px 0; }
-    .profile-badge { margin-top: 8px; }
+    .profile-name { font-size: 20px; font-weight: 800; color: var(--text-primary); margin: 0 0 6px 0; overflow-wrap: anywhere; }
+    .profile-email { font-size: 14px; color: var(--text-muted); margin: 0 0 16px 0; overflow-wrap: anywhere; }
+    .badge { padding: 4px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; }
+    .badge-administrateur { background: rgba(156,39,176,0.12); color: var(--purple-text); }
+    .badge-compagnie { background: rgba(26,115,232,0.12); color: var(--primary); }
+    .badge-chauffeur { background: rgba(255,152,0,0.12); color: var(--warning-text); }
+    .badge-passager { background: rgba(0,200,83,0.12); color: var(--success-text); }
+    .profile-infos { width: 100%; margin-top: 24px; border-top: 1px solid var(--border-light); text-align: left; }
+    .profile-infos:empty { display: none; }
+    .info-row { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--border-light); }
+    .info-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .info-row span { font-size: 12px; color: var(--text-muted); }
+    .info-row strong { font-size: 14px; color: var(--text-primary); overflow-wrap: anywhere; }
+    .info-row strong.expire { color: var(--danger-text); }
     .card-title { font-size: 16px; font-weight: 700; color: var(--text-primary); margin: 0 0 20px 0; }
     .form-card { padding: 28px; }
     .profile-form { display: flex; flex-direction: column; gap: 16px; }
@@ -105,6 +134,9 @@ import { AuthService } from '../../../core/services/auth.service';
       transition: all 0.2s; outline: none;
     }
     .form-control:focus { border-color: var(--primary, #1a73e8); box-shadow: 0 0 0 3px rgba(26,115,232,0.1); }
+    .form-control:disabled { opacity: 0.6; cursor: not-allowed; }
+    .field-hint { display: flex; align-items: center; gap: 6px; margin: -6px 0 0; font-size: 12px; color: var(--text-muted); }
+    .field-hint .material-icons { font-size: 16px; }
     .theme-card { padding: 28px; }
     .theme-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .theme-option {
@@ -114,8 +146,6 @@ import { AuthService } from '../../../core/services/auth.service';
     .theme-option:hover { border-color: var(--primary, #1a73e8); transform: translateY(-2px); }
     .theme-option.active { border-color: var(--primary, #1a73e8); background: rgba(26,115,232,0.06); }
     .theme-icon { font-size: 24px; color: var(--primary); }
-    .badge { padding: 4px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; }
-    .badge-info { background: rgba(26,115,232,0.12); color: #1a73e8; }
     @media (max-width: 768px) {
       .profile-grid { grid-template-columns: 1fr; }
       .profile-card { grid-row: auto; }
@@ -138,17 +168,36 @@ export class ProfilComponent implements OnInit {
     telephone: [''],
   });
 
+  user = signal<any>(null);
+  role = signal('PASSAGER');
+  displayName = signal('');
   initials = signal('U');
   roleLabel = signal('Passager');
+  saving = signal(false);
+  private initial = '';
 
   private readonly roleLabels: Record<string, string> = {
     ADMINISTRATEUR: 'Administrateur', COMPAGNIE: 'Compagnie', CHAUFFEUR: 'Chauffeur', PASSAGER: 'Passager',
   };
 
   private applyUser(user: any): void {
-    this.form.patchValue({ nom: user.nom || '', prenom: user.prenom || '', email: user.email || '', telephone: user.telephone || '' });
-    this.initials.set(((user.prenom?.[0] || '') + (user.nom?.[0] || '')).toUpperCase() || 'U');
-    if (user.role) this.roleLabel.set(this.roleLabels[user.role] || user.role);
+    this.user.set(user);
+    if (user.role) {
+      this.role.set(user.role);
+      this.roleLabel.set(this.roleLabels[user.role] || user.role);
+    }
+    this.form.reset({ nom: user.nom || '', prenom: user.prenom || '', email: user.email || '', telephone: user.telephone || '' });
+    this.initial = JSON.stringify(this.form.getRawValue());
+    if (this.role() === 'CHAUFFEUR') {
+      this.form.get('nom')!.disable();
+      this.form.get('prenom')!.disable();
+    }
+    // Même nom et mêmes initiales que dans la barre de navigation
+    const name = this.role() === 'COMPAGNIE'
+      ? (user.nomCompagnie || user.nom || 'Compagnie')
+      : (`${user.prenom || ''} ${user.nom || ''}`.trim() || user.email || 'Utilisateur');
+    this.displayName.set(name);
+    this.initials.set(name.split(' ').map((w: string) => w[0]).filter(Boolean).join('').substring(0, 2).toUpperCase() || 'TS');
   }
 
   ngOnInit(): void {
@@ -156,8 +205,21 @@ export class ProfilComponent implements OnInit {
     if (raw) {
       try { this.applyUser(JSON.parse(raw)); } catch { /* ignore */ }
     }
-    this.authService.getProfile().subscribe({ next: (user) => this.applyUser(user) });
+    this.loadProfile();
     this.currentTheme.set(this.themeService.getTheme());
+  }
+
+  private loadProfile(): void {
+    this.authService.getProfile().subscribe({ next: (user) => this.applyUser(user) });
+  }
+
+  modifie(): boolean {
+    return JSON.stringify(this.form.getRawValue()) !== this.initial;
+  }
+
+  permisExpire(): boolean {
+    const date = this.user()?.dateExpirationPermis;
+    return !!date && new Date(date).getTime() < Date.now();
   }
 
   setTheme(t: string): void {
@@ -167,14 +229,19 @@ export class ProfilComponent implements OnInit {
   }
 
   save(): void {
-    if (this.form.invalid) return;
+    if (this.form.invalid || !this.modifie()) return;
     const v = this.form.getRawValue();
+    this.saving.set(true);
     this.authService.updateProfile({ nom: v.nom!, prenom: v.prenom!, email: v.email!, telephone: v.telephone || '' }).subscribe({
-      next: (res) => {
-        this.applyUser({ ...res, telephone: v.telephone });
+      next: () => {
+        this.saving.set(false);
+        this.loadProfile();
         this.notify.success('Profil mis à jour avec succès !');
       },
-      error: (e) => this.notify.error(e.error?.message || 'Erreur lors de la mise à jour du profil'),
+      error: (e) => {
+        this.saving.set(false);
+        this.notify.error(e.error?.message || 'Erreur lors de la mise à jour du profil');
+      },
     });
   }
 }
