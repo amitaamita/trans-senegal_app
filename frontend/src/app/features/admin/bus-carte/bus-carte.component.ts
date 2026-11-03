@@ -245,7 +245,8 @@ export class BusCarteComponent implements AfterViewInit, OnDestroy {
     // Ajuster le zoom si des bus sont présents
     if (list.length > 0 && this.markers.size > 0 && !this.selectedBus()) {
       const group = L.featureGroup(Array.from(this.markers.values()));
-      this.map.fitBounds(group.getBounds().pad(0.2));
+      // Zoom limité : avec un seul bus, on garde la région autour au lieu de zoomer au maximum sur lui
+      this.map.fitBounds(group.getBounds().pad(0.2), { maxZoom: 10 });
     }
   }
 

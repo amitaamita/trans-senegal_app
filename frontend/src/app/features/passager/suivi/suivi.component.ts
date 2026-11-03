@@ -1,4 +1,4 @@
-import { Component, OnInit, AfterViewInit, inject, signal, OnDestroy } from '@angular/core';
+import { Component, OnInit, AfterViewInit, inject, signal, computed, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
@@ -34,8 +34,8 @@ interface TrajetInfo {
   dureeEstimee?: number;
   statut: string;
   nomCompagnie: string;
-  gareDepart: { ville?: string; latitude: number; longitude: number; };
-  gareArrivee: { ville?: string; latitude: number; longitude: number; };
+  gareDepart: { nom?: string; ville?: string; latitude: number; longitude: number; };
+  gareArrivee: { nom?: string; ville?: string; latitude: number; longitude: number; };
   compagnie?: { nomCompagnie?: string; nom?: string };
   chauffeur: { nom: string; prenom: string; };
 }
@@ -55,8 +55,8 @@ interface TrajetInfo {
       <div class="map-wrapper stagger-2 animate-fade-in-up" style="opacity:0">
         <div #mapEl *ngIf="trajet()" class="map" id="suivi-map"></div>
 
-        <!-- Bus Info Card -->
-        <div class="bus-info-card" *ngIf="busPosition()">
+        <!-- Bus Info Card : toujours visible pour savoir quel trajet on suit -->
+        <div class="bus-info-card" *ngIf="trajet()">
           <div class="bus-info-header">
             <span class="material-icons bus-icon">directions_bus</span>
             <div>
@@ -67,11 +67,11 @@ interface TrajetInfo {
           <div class="bus-info-details">
             <div class="info-row">
               <span class="info-label"><span class="material-icons">badge</span>Chauffeur</span>
-              <span class="info-value">{{ trajet()?.chauffeur?.prenom }} {{ trajet()?.chauffeur?.nom }}</span>
+              <span class="info-value">{{ trajet()?.chauffeur ? trajet()!.chauffeur.prenom + ' ' + trajet()!.chauffeur.nom : '—' }}</span>
             </div>
             <div class="info-row">
               <span class="info-label"><span class="material-icons">location_on</span>Position</span>
-              <span class="info-value">{{ busPosition()!.latitude.toFixed(4) }}, {{ busPosition()!.longitude.toFixed(4) }}</span>
+              <span class="info-value">{{ busPosition() ? busPosition()!.latitude.toFixed(4) + ', ' + busPosition()!.longitude.toFixed(4) : 'En attente' }}</span>
             </div>
             <div class="info-row">
               <span class="info-label"><span class="material-icons">schedule</span>Dernière mise à jour</span>
@@ -80,25 +80,22 @@ interface TrajetInfo {
           </div>
         </div>
 
-        <!-- Waiting / Status State -->
-        <div class="waiting-overlay" *ngIf="!loading() && (!gpsActivated() || trackingStopped() || tripFinished())">
-          <div class="waiting-pulse" [style.background]="trackingStopped() || tripFinished() ? '#9e9e9e' : 'var(--primary, #1a73e8)'"></div>
-          <p *ngIf="tripFinished()">Trajet terminé.</p>
-          <p *ngIf="!tripFinished() && trackingStopped()">Le chauffeur a arrêté le suivi GPS.</p>
-          <p *ngIf="!tripFinished() && !trackingStopped() && notStarted()">Le trajet n'a pas encore commencé. Départ prévu le {{ trajet()?.dateDepart | date:'dd/MM/yyyy à HH:mm' }}</p>
-          <p *ngIf="!tripFinished() && !trackingStopped() && !notStarted()">Véhicule à la gare de départ ({{ trajet()?.villeDepart || 'Départ' }})</p>
+        <!-- Bandeau d'état -->
+        <div class="status-banner" *ngIf="!loading() && trajet()" [ngClass]="'status-' + etat()">
+          <span class="status-dot"></span>
+          <p>{{ messageEtat() }}</p>
         </div>
       </div>
     </div>
   `,
   styles: [`
-    .page-container { padding: 32px 24px; display: flex; flex-direction: column; height: calc(100vh - 80px); max-width: 1400px; margin: 0 auto; }
+    .page-container { padding: 32px 24px; display: flex; flex-direction: column; height: calc(100vh - 70px); max-width: 1400px; margin: 0 auto; }
     .page-header { margin-bottom: 20px; flex-shrink: 0; }
     .page-title { font-size: 28px; font-weight: 800; color: var(--text-primary); margin: 0 0 6px 0; }
     .page-subtitle { font-size: 15px; color: var(--text-secondary); margin: 0; }
     .back-link { font-size: 13px; color: var(--primary, #1a73e8); text-decoration: none; font-weight: 600; display: inline-block; margin-bottom: 8px; }
-    .map-wrapper { flex: 1; position: relative; border-radius: 20px; overflow: hidden; min-height: 400px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
-    .map { width: 100%; height: 100%; min-height: 400px; z-index: 1; }
+    .map-wrapper { flex: 1; position: relative; border-radius: 20px; overflow: hidden; min-height: 340px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+    .map { position: absolute; inset: 0; z-index: 1; }
     .bus-info-card {
       position: absolute; bottom: 20px; left: 20px; right: 20px; z-index: 1000;
       background: var(--bg-card, #fff); border-radius: 16px; padding: 18px 22px;
@@ -113,23 +110,23 @@ interface TrajetInfo {
     .info-label { color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; }
     .info-label .material-icons { font-size: 15px; }
     .info-value { color: var(--text-primary); font-weight: 600; }
-    .waiting-overlay {
+    .status-banner {
       position: absolute; top: 16px; right: 16px; z-index: 999; display: flex; align-items: center;
-      gap: 10px; padding: 9px 14px; border-radius: 24px; background: rgba(255,255,255,0.92);
-      box-shadow: 0 2px 10px rgba(0,0,0,0.16); pointer-events: none;
+      gap: 10px; padding: 9px 14px; border-radius: 24px; background: var(--bg-card); border: 1px solid var(--border);
+      box-shadow: var(--shadow-md); pointer-events: none; max-width: calc(100% - 90px);
     }
-    .waiting-overlay.waiting-placeholder {
-      inset: 0; top: 0; right: 0; flex-direction: column; justify-content: center;
-      gap: 16px; padding: 24px; border-radius: 0; background: #dedede; box-shadow: none;
-    }
-    .waiting-overlay p { color: #334155; font-size: 13px; margin: 0; font-weight: 600; }
-    .waiting-overlay.waiting-placeholder p { font-size: 16px; color: #89929d; }
-    .waiting-pulse { width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; background: var(--primary, #1a73e8); animation: pulse 1.5s ease infinite; }
-    .waiting-placeholder .waiting-pulse { width: 72px; height: 72px; flex-basis: 72px; }
+    .status-banner p { color: var(--text-primary); font-size: 13px; margin: 0; font-weight: 600; }
+    .status-dot { width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; background: var(--primary); animation: pulse 1.5s ease infinite; }
+    .status-direct .status-dot { background: var(--success); }
+    .status-perdu .status-dot { background: var(--warning); animation: none; }
+    .status-termine .status-dot { background: var(--text-muted); animation: none; }
     @keyframes pulse { 0%, 100% { transform: scale(0.85); opacity: 0.7; } 50% { transform: scale(1.15); opacity: 1; } }
     @media (max-width: 768px) {
       .bus-info-card { left: 10px; right: 10px; bottom: 10px; max-width: none; }
+      .status-banner { left: 60px; right: 10px; top: 10px; max-width: none; }
     }
+    :host ::ng-deep .gare-label { font-weight: 600; font-size: 11px; line-height: 1.3; padding: 2px 7px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+    :host ::ng-deep .gare-label.depart { font-weight: 700; color: var(--primary-dark, #1557b0); }
   `],
 })
 export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -144,7 +141,50 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
   trackingStopped = signal(false);
   tripFinished = signal(false);
   notStarted = signal(false);
-  lastUpdate = signal('En attente...');
+  private lastGpsTime = signal<number | null>(null);
+  private now = signal(Date.now());
+  private clockId: any = null;
+
+  // Aucune position depuis plus de 2 minutes : on considère que le GPS est coupé
+  private static readonly DELAI_GPS_COUPE_MS = 2 * 60_000;
+
+  etat = computed<'attente' | 'direct' | 'perdu' | 'termine'>(() => {
+    if (this.tripFinished()) return 'termine';
+    const last = this.lastGpsTime();
+    if (last === null) return 'attente';
+    if (this.trackingStopped() || this.now() - last > SuiviComponent.DELAI_GPS_COUPE_MS) return 'perdu';
+    return 'direct';
+  });
+
+  messageEtat = computed(() => {
+    switch (this.etat()) {
+      case 'termine': return 'Trajet terminé';
+      case 'direct': return 'En direct';
+      case 'perdu': return `Dernière position ${this.depuis()}`;
+      default: {
+        const depart = this.trajet()?.dateDepart ? new Date(this.trajet()!.dateDepart) : null;
+        return this.notStarted() && depart
+          ? `En attente du signal GPS du chauffeur · Départ prévu le ${depart.toLocaleDateString('fr-FR')} à ${depart.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+          : 'En attente du signal GPS du chauffeur';
+      }
+    }
+  });
+
+  lastUpdate = computed(() => {
+    const last = this.lastGpsTime();
+    if (last === null) return 'Aucune position GPS reçue';
+    return this.etat() === 'direct' ? new Date(last).toLocaleTimeString('fr-FR') : this.depuis();
+  });
+
+  private depuis(): string {
+    const last = this.lastGpsTime();
+    if (last === null) return '';
+    const min = Math.max(0, Math.floor((this.now() - last) / 60_000));
+    if (min < 1) return "il y a moins d'une minute";
+    if (min < 60) return `il y a ${min} min`;
+    if (min < 24 * 60) return `il y a ${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
+    return `le ${new Date(last).toLocaleDateString('fr-FR')} à ${new Date(last).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+  }
 
   private map: L.Map | null = null;
   private busMarker: L.Marker | null = null;
@@ -174,20 +214,13 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
         this.trackingStopped.set(termine);
         this.loading.set(false);
 
-        // Initialisation de la position : SUR LA VILLE DE DÉPART
-        const depCoords = this.resolveCoordinates(data.villeDepart, data.gareDepart, { latitude: 14.6937, longitude: -17.4441 });
-        const initialPos: PositionMessage = {
-          trajetId: this.trajetId,
-          latitude: depCoords.latitude,
-          longitude: depCoords.longitude,
-          timestamp: new Date().toISOString(),
-        };
-        this.busPosition.set(initialPos);
-        this.lastUpdate.set('Aucune position GPS reçue');
-        setTimeout(() => this.initMap(data, initialPos), 50);
+        // Pas de bus tant qu'aucune vraie position GPS n'est reçue : seulement les gares et le tracé
+        setTimeout(() => this.initMap(data), 50);
+        this.clockId = setInterval(() => this.now.set(Date.now()), 30_000);
 
-        this.fetchLatestPosition();
-        this.pollId = setInterval(() => this.fetchLatestPosition(), 5000);
+        // Trajet terminé : une seule lecture pour afficher la dernière position connue
+        this.fetchLatestPosition(true);
+        if (!termine) this.pollId = setInterval(() => this.fetchLatestPosition(), 5000);
       },
       error: () => { this.loading.set(false); },
     });
@@ -195,6 +228,7 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
     this.ws.subscribeToTrajet(this.trajetId).subscribe({
       next: (pos) => {
         if (pos.type === 'STOPPED') {
+          // Le bus reste affiché à sa dernière position
           this.trackingStopped.set(true);
           return;
         }
@@ -207,8 +241,8 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private pollId: any = null;
 
-  private fetchLatestPosition(): void {
-    if (this.trackingStopped()) return;
+  private fetchLatestPosition(force = false): void {
+    if (!force && this.tripFinished()) return;
     this.api.get<PositionMessage[]>(`/position/trajet/${this.trajetId}`).subscribe({
       next: (positions) => {
         if (positions.length > 0) this.setBusPosition(positions[0]);
@@ -232,15 +266,17 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
       longitude: lng
     };
 
+    const time = position.timestamp ? new Date(position.timestamp).getTime() : Date.now();
+    const last = this.lastGpsTime();
+    // La même position (relue toutes les 5 s) ou une plus ancienne ne change rien
+    if (last !== null && time <= last) return;
+
     this.gpsActivated.set(true);
     this.trackingStopped.set(false);
     this.busPosition.set(normPosition);
-    this.lastUpdate.set(new Date(position.timestamp).toLocaleTimeString('fr-FR'));
-    if (this.map) {
-      this.updateBusMarker(lat, lng);
-    } else {
-      this.initMap(data, normPosition);
-    }
+    this.lastGpsTime.set(time);
+    this.now.set(Date.now());
+    this.updateBusMarker(lat, lng, last === null);
   }
 
 
@@ -269,9 +305,9 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
     return fallback;
   }
 
-  private initMap(data: TrajetInfo, position: PositionMessage): void {
+  private initMap(data: TrajetInfo): void {
     if (this.map) return;
-    if (!document.getElementById('suivi-map')) { setTimeout(() => this.initMap(data, position), 100); return; }
+    if (!document.getElementById('suivi-map')) { setTimeout(() => this.initMap(data), 100); return; }
     const dep = this.resolveCoordinates(data.villeDepart, data.gareDepart, { latitude: 14.4207, longitude: -16.9715 });
     const arr = this.resolveCoordinates(data.villeArrivee, data.gareArrivee, { latitude: 14.8525, longitude: -15.8797 });
 
@@ -285,41 +321,73 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
       [arr.latitude, arr.longitude]
     ], { color: '#1a73e8', weight: 4, dashArray: '10 6', opacity: 0.7 }).addTo(this.map);
 
-    L.marker([dep.latitude, dep.longitude]).addTo(this.map).bindPopup(`<b>Départ</b><br/>${data.villeDepart}`);
-    L.marker([arr.latitude, arr.longitude]).addTo(this.map).bindPopup(`<b>Arrivée</b><br/>${data.villeArrivee}`);
+    // Gare de départ mise en avant (au premier plan, nom en gras)
+    L.marker([arr.latitude, arr.longitude]).addTo(this.map)
+      .bindTooltip(`Arrivée · ${data.gareArrivee?.nom || 'Gare de ' + data.villeArrivee}`, { permanent: true, direction: 'top', offset: [-15, -10], className: 'gare-label' });
+    L.marker([dep.latitude, dep.longitude], { zIndexOffset: 500 }).addTo(this.map)
+      .bindTooltip(`Départ · ${data.gareDepart?.nom || 'Gare de ' + data.villeDepart}`, { permanent: true, direction: 'top', offset: [-15, -10], className: 'gare-label depart' });
 
-    const bounds = routeLine.getBounds().extend([position.latitude, position.longitude]);
-    this.map.fitBounds(bounds, { padding: [50, 50] });
+    this.routeBounds = routeLine.getBounds();
+    this.cadrer();
 
-    const busIcon = L.divIcon({
+    // Dès que le passager déplace ou zoome la carte, on ne la recadre plus automatiquement
+    this.map.getContainer().addEventListener('pointerdown', () => this.carteManipulee = true);
+    this.map.getContainer().addEventListener('wheel', () => this.carteManipulee = true);
+
+    // La zone de la carte peut changer de taille (affichage de la page, fenêtre redimensionnée) :
+    // on recalcule sa taille pour éviter les zones grises, et on recadre tant que personne n'y a touché
+    this.resizeObserver = new ResizeObserver(() => {
+      this.map?.invalidateSize();
+      if (!this.carteManipulee) this.cadrer();
+    });
+    this.resizeObserver.observe(this.map.getContainer());
+
+    this.busIcon = L.divIcon({
       className: 'bus-marker-icon',
       html: '<div style="font-size:28px;text-shadow:0 2px 6px rgba(0,0,0,0.3);">🚌</div>',
       iconSize: [36, 36], iconAnchor: [18, 18],
     });
-    this.busMarker = L.marker([position.latitude, position.longitude], { icon: busIcon }).addTo(this.map);
-    this.busIcon = busIcon;
-    setTimeout(() => this.map?.invalidateSize(), 100);
+    // Position reçue avant la création de la carte
+    const pos = this.busPosition();
+    if (pos) this.updateBusMarker(pos.latitude, pos.longitude, true);
   }
 
   private busIcon: L.DivIcon | null = null;
+  private routeBounds: L.LatLngBounds | null = null;
+  private carteManipulee = false;
+  private resizeObserver: ResizeObserver | null = null;
 
-  private updateBusMarker(lat: number, lng: number): void {
-    const data = this.trajet();
-    const pos = this.busPosition();
-    if (!this.map && data && pos) {
-      this.initMap(data, pos);
-      return;
-    }
+  // Cadrage sur les deux gares, avec des marges pour que le bandeau (en haut)
+  // et, sur mobile, la carte d'infos (en bas) ne cachent pas les gares
+  private cadrer(): void {
+    if (!this.map || !this.routeBounds) return;
+    const carteInfos = document.querySelector('.bus-info-card') as HTMLElement | null;
+    const bandeau = document.querySelector('.status-banner') as HTMLElement | null;
+    const margeBas = window.innerWidth <= 768 && carteInfos ? carteInfos.offsetHeight + 30 : 50;
+    // Hauteur du bandeau + place pour le marqueur et le nom de la gare au-dessus
+    const margeHaut = bandeau ? bandeau.offsetTop + bandeau.offsetHeight + 65 : 100;
+    // Les deux gares et, s'il est connu, le bus restent visibles
+    const bounds = L.latLngBounds(this.routeBounds.getSouthWest(), this.routeBounds.getNorthEast());
+    const bus = this.busPosition();
+    if (bus) bounds.extend([bus.latitude, bus.longitude]);
+    this.map.fitBounds(bounds, { paddingTopLeft: [60, margeHaut], paddingBottomRight: [60, margeBas], animate: false });
+  }
+
+  private updateBusMarker(lat: number, lng: number, recentrer = false): void {
     if (!this.map || !this.busIcon) return;
     if (!this.busMarker) {
-      this.busMarker = L.marker([lat, lng], { icon: this.busIcon }).addTo(this.map);
+      this.busMarker = L.marker([lat, lng], { icon: this.busIcon, zIndexOffset: 1000 }).addTo(this.map);
     } else {
       this.busMarker.setLatLng([lat, lng]);
     }
+    // Première position reçue : cadrage sur les gares et le bus (une seule fois, comme sur la carte du chauffeur)
+    if (recentrer && !this.carteManipulee) this.cadrer();
   }
 
   ngOnDestroy(): void {
     if (this.pollId) clearInterval(this.pollId);
+    if (this.clockId) clearInterval(this.clockId);
+    this.resizeObserver?.disconnect();
     this.map?.remove();
     this.map = null;
   }

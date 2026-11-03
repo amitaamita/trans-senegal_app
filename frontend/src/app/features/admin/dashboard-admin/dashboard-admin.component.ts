@@ -298,6 +298,7 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
   private busMarkers: Map<number, L.Marker> = new Map();
   private wsSub: Subscription | null = null;
   private pollInterval: any = null;
+  private activitiesInterval: any = null;
 
   ngOnInit(): void {
     this.api.get<AdminDashboard>('/admin/dashboard').subscribe({
@@ -332,7 +333,7 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
 
     // Rafraîchissement périodique toutes les 10 secondes
     this.pollInterval = setInterval(() => this.loadBuses(false), 10000);
-    setInterval(() => this.loadActivities(), 30000); // Rafraîchir les activités toutes les 30 secondes
+    this.activitiesInterval = setInterval(() => this.loadActivities(), 30000); // Rafraîchir les activités toutes les 30 secondes
   }
 
   ngAfterViewInit(): void {
@@ -397,7 +398,8 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
     // Ajuster le zoom si des bus sont présents
     if (list.length > 0 && this.busMarkers.size > 0) {
       const group = L.featureGroup(Array.from(this.busMarkers.values()));
-      this.map.fitBounds(group.getBounds().pad(0.2));
+      // Zoom limité : avec un seul bus, on garde la région autour au lieu de zoomer au maximum sur lui
+      this.map.fitBounds(group.getBounds().pad(0.2), { maxZoom: 10 });
     }
   }
 
@@ -554,6 +556,8 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
 
   ngOnDestroy(): void {
     if (this.pollInterval) clearInterval(this.pollInterval);
+    // Sans cet arrêt, l'appel continuait après la déconnexion et déconnectait le compte suivant
+    if (this.activitiesInterval) clearInterval(this.activitiesInterval);
     if (this.wsSub) this.wsSub.unsubscribe();
     this.map?.remove();
     this.map = null;

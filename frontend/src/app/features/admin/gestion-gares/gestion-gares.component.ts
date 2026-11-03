@@ -2,7 +2,7 @@ import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
-import { catchError, debounceTime, distinctUntilChanged, filter, map, of, switchMap } from 'rxjs';
+import { Observable, catchError, debounceTime, distinctUntilChanged, filter, map, of, switchMap } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
@@ -244,21 +244,32 @@ export class GestionGaresComponent implements OnInit {
       nom: ['', Validators.required], ville: ['', Validators.required],
       adresse: [''], latitude: [0], longitude: [0],
     });
+    // Latitude et longitude remplies automatiquement à partir du nom et de la ville de la gare
     row.valueChanges.pipe(
-      map(v => `${v.adresse || ''}, ${v.ville || ''}`.trim()),
-      distinctUntilChanged(),
+      map(v => ({ nom: (v.nom || '').trim(), ville: (v.ville || '').trim() })),
+      distinctUntilChanged((a, b) => a.nom === b.nom && a.ville === b.ville),
       debounceTime(800),
-      filter(() => !!row.value.ville && !row.controls['latitude'].dirty && !row.controls['longitude'].dirty),
-      switchMap(q => this.http.get<{ lat: string; lon: string }[]>(
-        'https://nominatim.openstreetmap.org/search',
-        { params: { format: 'json', limit: '1', countrycodes: 'sn', q } }
-      ).pipe(catchError(() => of([])))),
-    ).subscribe(res => {
-      if (res.length) {
-        row.patchValue({ latitude: +res[0].lat, longitude: +res[0].lon }, { emitEvent: false });
-      }
+      filter(v => !!v.ville && !row.controls['latitude'].dirty && !row.controls['longitude'].dirty),
+      switchMap(v => this.geocoder(v.nom, v.ville)),
+    ).subscribe(pos => {
+      if (pos) row.patchValue({ latitude: pos.lat, longitude: pos.lon }, { emitEvent: false });
     });
     return row;
+  }
+
+  // Position réelle (OpenStreetMap) : la gare routière si elle se trouve bien dans cette ville, sinon le centre de la ville
+  private geocoder(nom: string, ville: string): Observable<{ lat: number; lon: number } | null> {
+    const url = 'https://nominatim.openstreetmap.org/search';
+    const memeVille = (a: any) => [a?.city, a?.town, a?.village, a?.municipality]
+      .some(x => !!x && x.toLowerCase() === ville.toLowerCase());
+    const gare$ = this.http.get<any[]>(url, { params: { format: 'json', limit: '5', countrycodes: 'sn', addressdetails: '1', q: `${nom || 'Gare routière'}, ${ville}` } });
+    const centreVille$ = this.http.get<any[]>(url, { params: { format: 'json', limit: '1', countrycodes: 'sn', city: ville } });
+    return gare$.pipe(
+      map(res => res.find(r => r.type === 'bus_station' && memeVille(r.address))),
+      switchMap(gare => gare ? of(gare) : centreVille$.pipe(map(res => res[0]))),
+      map(r => r ? { lat: Math.round(+r.lat * 1e6) / 1e6, lon: Math.round(+r.lon * 1e6) / 1e6 } : null),
+      catchError(() => of(null)),
+    );
   }
 
   addRow(): void { this.rows.push(this.createRow()); }

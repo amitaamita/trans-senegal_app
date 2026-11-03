@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
@@ -114,6 +114,19 @@ interface PaymentResponse {
               </div>
             </div>
           </div>
+
+          <!-- Numéro du compte mobile money, demandé après le choix du moyen de paiement -->
+          <div class="phone-field" *ngIf="selectedMethod()">
+            <label for="telephone-paiement">Numéro {{ methodName() }}</label>
+            <div class="phone-input" [class.invalid]="telephone() && !telephoneValide()">
+              <span class="phone-prefix">+221</span>
+              <input id="telephone-paiement" type="tel" inputmode="numeric" maxlength="16" placeholder="77 123 45 67"
+                     [value]="telephone()" (input)="telephone.set($any($event.target).value)" />
+            </div>
+            <small class="phone-error" *ngIf="telephone() && !telephoneValide()">Numéro invalide : 9 chiffres commençant par 70, 75, 76, 77 ou 78.</small>
+            <small class="phone-hint" *ngIf="!telephone() || telephoneValide()">La demande de paiement sera envoyée sur ce numéro.</small>
+          </div>
+          <p class="phone-hint" *ngIf="!selectedMethod()">Choisissez votre moyen de paiement.</p>
         </div>
 
         <!-- Summary -->
@@ -149,7 +162,7 @@ interface PaymentResponse {
               <span>{{ reservation()!.montantTotal | number:'1.0-0' }} FCFA</span>
             </div>
           </div>
-          <button class="btn btn-primary btn-block btn-lg" style="margin-top:24px" (click)="pay()" [disabled]="paying()">
+          <button class="btn btn-primary btn-block btn-lg" style="margin-top:24px" (click)="pay()" [disabled]="paying() || !selectedMethod() || !telephoneValide()">
             <span *ngIf="paying()" class="spinner-spinner"></span>
             <span *ngIf="!paying()">
               <span class="material-icons">lock</span>
@@ -199,6 +212,16 @@ interface PaymentResponse {
     .error-container { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; text-align: center; }
     .error-icon { font-size: 48px; color: var(--danger); }
     .secure-icon { font-size: 13px; vertical-align: -2px; }
+    .phone-field { margin-top: 20px; display: flex; flex-direction: column; gap: 6px; }
+    .phone-field label { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+    .phone-input { display: flex; align-items: center; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-secondary); overflow: hidden; transition: border-color 0.2s; }
+    .phone-input:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.12); }
+    .phone-input.invalid { border-color: var(--danger); }
+    .phone-prefix { padding: 12px 12px 12px 16px; font-weight: 600; color: var(--text-secondary); border-right: 1px solid var(--border); }
+    .phone-input input { flex: 1; min-width: 0; padding: 12px 16px; border: none; outline: none; background: transparent; color: var(--text-primary); font-size: 15px; letter-spacing: 0.5px; }
+    .phone-error { font-size: 12px; color: var(--danger-text); }
+    .phone-hint { font-size: 12px; color: var(--text-muted); margin: 12px 0 0; }
+    .phone-field .phone-hint { margin: 0; }
     .shimmer-container { display: flex; flex-direction: column; gap: 24px; }
     .shimmer-card { border-radius: 16px; background: linear-gradient(90deg, var(--bg-card, #f0f0f0) 25%, rgba(0,0,0,0.06) 50%, var(--bg-card, #f0f0f0) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
     @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
@@ -224,7 +247,15 @@ export class PaiementComponent implements OnInit {
   hasError = signal(false);
   errorMsg = signal('');
   reservation = signal<ReservationDetail | null>(null);
-  selectedMethod = signal<string>('WAVE');
+  selectedMethod = signal<string>('');
+  telephone = signal('');
+  methodName = computed(() => this.methods.find(m => m.id === this.selectedMethod())?.name || '');
+  // Numéro mobile sénégalais : 9 chiffres commençant par 70, 75, 76, 77 ou 78 (indicatif +221 facultatif)
+  telephoneValide = computed(() => {
+    let chiffres = this.telephone().replace(/\D/g, '');
+    if (chiffres.length === 12 && chiffres.startsWith('221')) chiffres = chiffres.slice(3);
+    return /^7[05678]\d{7}$/.test(chiffres);
+  });
   reservationId = signal(0);
   billetId = signal(0);
 
@@ -250,6 +281,7 @@ export class PaiementComponent implements OnInit {
   }
 
   pay(): void {
+    if (!this.selectedMethod() || !this.telephoneValide()) return;
     this.paying.set(true);
     this.hasError.set(false);
     this.api.post<PaymentResponse>(`/paiement/simuler?reservationId=${this.reservationId()}&moyenPaiement=${this.selectedMethod()}`, {}).subscribe({

@@ -109,6 +109,7 @@ import L from 'leaflet';
     .trail-info { font-size: 13px; color: var(--text-muted); }
     .gps-error { margin-bottom: 10px; color: var(--danger); font-size: 13px; }
     @media (max-width: 768px) { .gps-body { grid-template-columns: 1fr; } .map-area { min-height: 300px; } }
+    :host ::ng-deep .gare-label { font-weight: 600; font-size: 11px; line-height: 1.3; padding: 2px 7px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
   `],
 })
 export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -136,6 +137,10 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
   private geoWatchId: number | null = null;
   private realPosition: { lat: number; lng: number } | null = null;
   private destLat: number | null = null;
+  private gareDepart: { lat: number; lng: number; nom: string } | null = null;
+  private routeBounds: L.LatLngBounds | null = null;
+  private carteManipulee = false;
+  private resizeObserver: ResizeObserver | null = null;
   private destLng: number | null = null;
 
   ngOnInit(): void {
@@ -151,13 +156,14 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
         if (data.gareDepart && this.hasCoordinates(data.gareDepart)) {
           this.currentLat.set(data.gareDepart.latitude);
           this.currentLng.set(data.gareDepart.longitude);
+          this.gareDepart = { lat: data.gareDepart.latitude, lng: data.gareDepart.longitude, nom: data.gareDepart.nom || `Gare de ${this.villeDepart()}` };
         }
         if (data.gareArrivee && this.hasCoordinates(data.gareArrivee)) {
           this.destLat = data.gareArrivee.latitude;
           this.destLng = data.gareArrivee.longitude;
         }
         this.routeLoaded = true;
-        this.initMap(data.gareArrivee);
+        this.initMap(data.gareArrivee, data.gareArrivee?.nom || `Gare de ${this.villeArrivee()}`);
 
         // Restaurer la dernière position enregistrée et l'état de l'envoi automatique
         this.api.get<any[]>(`/position/trajet/${this.trajetId}`).subscribe({
@@ -234,10 +240,20 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
     return false;
   }
 
-  private initMap(destination?: { latitude: number; longitude: number }): void {
+  private initMap(destination?: { latitude: number; longitude: number }, nomArrivee = 'Arrivée'): void {
     if (this.map || !this.routeLoaded) return;
     this.map = L.map('gps-map').setView([this.currentLat(), this.currentLng()], 8);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(this.map);
+
+    // Gares de départ et d'arrivée à leur position réelle
+    if (this.gareDepart) {
+      L.marker([this.gareDepart.lat, this.gareDepart.lng]).addTo(this.map)
+        .bindTooltip(`Départ · ${this.gareDepart.nom}`, { permanent: true, direction: 'top', offset: [-15, -10], className: 'gare-label' });
+    }
+    if (destination && this.hasCoordinates(destination)) {
+      L.marker([destination.latitude, destination.longitude]).addTo(this.map)
+        .bindTooltip(`Arrivée · ${nomArrivee}`, { permanent: true, direction: 'top', offset: [-15, -10], className: 'gare-label' });
+    }
 
     const icon = L.divIcon({
       className: 'bus-gps-icon',
@@ -246,14 +262,31 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
     });
     this.marker = L.marker([this.currentLat(), this.currentLng()], { icon }).addTo(this.map);
     this.polyline = L.polyline([], { color: '#1a73e8', weight: 4, opacity: 0.7 }).addTo(this.map);
-    if (this.hasCoordinates(destination)) {
-      const bounds = L.latLngBounds(
-        [this.currentLat(), this.currentLng()],
+    if (destination && this.hasCoordinates(destination)) {
+      this.routeBounds = L.latLngBounds(
+        [this.gareDepart?.lat ?? this.currentLat(), this.gareDepart?.lng ?? this.currentLng()],
         [destination.latitude, destination.longitude]
       );
-      this.map.fitBounds(bounds, { padding: [40, 40] });
     }
-    setTimeout(() => this.map?.invalidateSize(), 100);
+    this.cadrer();
+
+    // Dès que le chauffeur déplace ou zoome la carte, elle n'est plus recadrée automatiquement
+    this.map.getContainer().addEventListener('pointerdown', () => this.carteManipulee = true);
+    this.map.getContainer().addEventListener('wheel', () => this.carteManipulee = true);
+    // La zone de la carte peut changer de taille après l'affichage : on recalcule et on recadre
+    this.resizeObserver = new ResizeObserver(() => {
+      this.map?.invalidateSize();
+      if (!this.carteManipulee) this.cadrer();
+    });
+    this.resizeObserver.observe(this.map.getContainer());
+  }
+
+  // Cadrage sur les deux gares (carte du Sénégal), en incluant la position actuelle du bus
+  private cadrer(): void {
+    if (!this.map) return;
+    if (!this.routeBounds) { this.map.setView([this.currentLat(), this.currentLng()], 12); return; }
+    const bounds = L.latLngBounds(this.routeBounds.getSouthWest(), this.routeBounds.getNorthEast()).extend([this.currentLat(), this.currentLng()]);
+    this.map.fitBounds(bounds, { padding: [50, 50], animate: false });
   }
 
   sendPosition(): void {
@@ -292,7 +325,10 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
         this.trail.set(trailCopy);
         this.marker?.setLatLng([position.latitude, position.longitude]);
         this.polyline?.setLatLngs(trailCopy.map(point => [point.lat, point.lng]));
-        this.map?.panTo([position.latitude, position.longitude], { animate: true });
+        // La carte ne bouge que si le bus sort de la zone visible (les deux gares restent affichées)
+        if (this.map && !this.map.getBounds().pad(-0.1).contains([position.latitude, position.longitude])) {
+          this.map.panTo([position.latitude, position.longitude], { animate: true });
+        }
         this.sending.set(false);
       },
       error: (error) => {
@@ -319,6 +355,7 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     if (this.intervalId) clearInterval(this.intervalId);
     if (this.geoWatchId !== null) navigator.geolocation.clearWatch(this.geoWatchId);
+    this.resizeObserver?.disconnect();
     this.map?.remove();
     this.map = null;
   }
