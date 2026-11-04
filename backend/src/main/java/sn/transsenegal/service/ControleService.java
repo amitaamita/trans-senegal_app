@@ -50,6 +50,8 @@ public class ControleService {
             }
             if (resOpt.isPresent()) {
                 Reservation reservation = resOpt.get();
+                // Pas de billet généré pour un trajet d'une autre compagnie
+                if (!estDuTrajetDe(reservation, compagnieId)) return refusAutreCompagnie(reservation);
                 try {
                     billet = billetService.genererBillet(reservation.getId());
                 } catch (Exception e) {
@@ -63,17 +65,13 @@ public class ControleService {
             throw new RuntimeException("Billet non trouvé pour le code : " + cleanCode);
         }
 
-        // 3. Résolution de la compagnie effectuant le contrôle
-        Compagnie compagnie = null;
-        if (compagnieId != null) {
-            compagnie = compagnieRepository.findById(compagnieId).orElse(null);
+        // 3. Seule la compagnie qui a enregistré le trajet peut valider le billet (le billet n'est pas modifié sinon)
+        if (!estDuTrajetDe(billet.getReservation(), compagnieId)) {
+            return refusAutreCompagnie(billet.getReservation());
         }
-        if (compagnie == null && billet.getReservation() != null && billet.getReservation().getTrajet() != null) {
-            compagnie = billet.getReservation().getTrajet().getCompagnie();
-        }
-        if (compagnie == null) {
-            compagnie = compagnieRepository.findAll().stream().findFirst().orElse(null);
-        }
+
+        // 4. Compagnie effectuant le contrôle
+        Compagnie compagnie = compagnieRepository.findById(compagnieId).orElse(null);
 
         ControleBillet controle = new ControleBillet();
         controle.setDateControle(LocalDateTime.now());
@@ -159,6 +157,27 @@ public class ControleService {
 
         log.info("Contrôle billet code={} (QR={}): {}", cleanCode, billet.getQrCode(), controle.getResultat());
 
+        return resultat;
+    }
+
+    private boolean estDuTrajetDe(Reservation reservation, Long compagnieId) {
+        return compagnieId != null && reservation != null && reservation.getTrajet() != null
+                && reservation.getTrajet().getCompagnie() != null
+                && compagnieId.equals(reservation.getTrajet().getCompagnie().getId());
+    }
+
+    // Billet d'un trajet d'une autre compagnie : refus, sans les informations du passager
+    private Map<String, Object> refusAutreCompagnie(Reservation reservation) {
+        String nomCompagnie = reservation != null && reservation.getTrajet() != null && reservation.getTrajet().getCompagnie() != null
+                ? reservation.getTrajet().getCompagnie().getNomCompagnie() : "une autre compagnie";
+        log.info("Contrôle refusé : billet de la réservation {} (trajet de {})", reservation != null ? reservation.getCode() : "?", nomCompagnie);
+        Map<String, Object> resultat = new HashMap<>();
+        resultat.put("valide", false);
+        resultat.put("autreCompagnie", true);
+        resultat.put("statut", "AUTRE_COMPAGNIE");
+        resultat.put("resultat", ResultatControle.INVALIDE.name());
+        resultat.put("dateControle", LocalDateTime.now());
+        resultat.put("message", "Ce billet concerne un trajet de " + nomCompagnie + " : seule cette compagnie peut le valider.");
         return resultat;
     }
 

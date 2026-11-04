@@ -328,7 +328,14 @@ public class CompagnieEspaceController {
 
     @DeleteMapping("/trajets/{id}")
     public ResponseEntity<?> deleteTrajet(@PathVariable Long id) {
-        trajetRepository.deleteById(id);
+        // Une compagnie ne peut supprimer que ses propres trajets
+        Compagnie c = getCurrentCompagnie();
+        Trajet t = trajetRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Trajet non trouvé"));
+        if (t.getCompagnie() == null || !t.getCompagnie().getId().equals(c.getId())) {
+            return ResponseEntity.notFound().build();
+        }
+        trajetRepository.delete(t);
         return ResponseEntity.ok(Map.of("message", "Trajet supprimé"));
     }
 
@@ -527,8 +534,8 @@ public class CompagnieEspaceController {
 
     @PutMapping("/chauffeurs/{id}")
     public ResponseEntity<?> updateChauffeur(@PathVariable Long id, @RequestBody Map<String, Object> body) {
-        Chauffeur ch = chauffeurRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Chauffeur non trouvé"));
+        Chauffeur ch = chauffeurDeLaCompagnie(id);
+        if (ch == null) return ResponseEntity.notFound().build();
         if (body.containsKey("nom")) ch.setNom(body.get("nom").toString());
         if (body.containsKey("prenom")) ch.setPrenom(body.get("prenom").toString());
         if (body.containsKey("telephone")) ch.setTelephone(body.get("telephone").toString());
@@ -546,8 +553,18 @@ public class CompagnieEspaceController {
 
     @DeleteMapping("/chauffeurs/{id}")
     public ResponseEntity<?> deleteChauffeur(@PathVariable Long id) {
-        chauffeurRepository.deleteById(id);
+        Chauffeur ch = chauffeurDeLaCompagnie(id);
+        if (ch == null) return ResponseEntity.notFound().build();
+        chauffeurRepository.delete(ch);
         return ResponseEntity.ok(Map.of("message", "Chauffeur supprimé"));
+    }
+
+    // Chauffeur de la compagnie connectée, ou null s'il appartient à une autre compagnie
+    private Chauffeur chauffeurDeLaCompagnie(Long id) {
+        Compagnie c = getCurrentCompagnie();
+        Chauffeur ch = chauffeurRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Chauffeur non trouvé"));
+        return ch.getCompagnie() != null && ch.getCompagnie().getId().equals(c.getId()) ? ch : null;
     }
 
     // ==================== RESERVATIONS ====================

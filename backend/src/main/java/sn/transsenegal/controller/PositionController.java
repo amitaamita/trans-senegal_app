@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import sn.transsenegal.dto.PositionDTO;
 import sn.transsenegal.entity.PositionBus;
+import sn.transsenegal.service.AuthService;
 import sn.transsenegal.service.PositionService;
 
 import java.util.List;
@@ -16,10 +17,13 @@ import java.util.List;
 public class PositionController {
 
     private final PositionService positionService;
+    private final AuthService authService;
 
     @PostMapping
     public ResponseEntity<PositionBus> envoyerPosition(@Valid @RequestBody PositionDTO dto) {
-        PositionBus position = positionService.envoyerPosition(dto);
+        // Le chauffeur est celui du compte connecté (jamais une valeur envoyée par la page)
+        Long chauffeurId = authService.getCurrentUser().getId();
+        PositionBus position = positionService.envoyerPosition(dto, chauffeurId);
         return ResponseEntity.ok(position);
     }
 

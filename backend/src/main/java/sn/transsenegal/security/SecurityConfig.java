@@ -45,6 +45,8 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(
                         (request, response, e) -> response.sendError(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
+                        // Page d'erreur interne : sans elle, un accès interdit (403) devenait 401 et déconnectait l'utilisateur
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/reservations/*/abandon").permitAll()
@@ -52,6 +54,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/public/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/trajets/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/gares/**").permitAll()
+                        // Création, modification et suppression des gares, véhicules et chauffeurs : administrateur seulement
+                        .requestMatchers(HttpMethod.POST, "/api/gares/**", "/api/vehicules/**", "/api/chauffeurs/**").hasRole("ADMINISTRATEUR")
+                        .requestMatchers(HttpMethod.PUT, "/api/gares/**", "/api/vehicules/**", "/api/chauffeurs/**").hasRole("ADMINISTRATEUR")
+                        .requestMatchers(HttpMethod.DELETE, "/api/gares/**", "/api/vehicules/**", "/api/chauffeurs/**").hasRole("ADMINISTRATEUR")
                         .requestMatchers(HttpMethod.GET, "/api/position/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/position/**").hasRole("CHAUFFEUR")
                         .requestMatchers("/ws/**").permitAll()

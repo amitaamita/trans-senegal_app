@@ -142,14 +142,12 @@ export class ScanComponent {
   result = signal<ScanResult | null>(null);
   scanHistory: ScanEntry[] = [];
 
-  private compagnieId = 1;
-
   scanQr(): void {
     const code = this.form.value.qrCode?.trim();
     if (!code) return;
     this.scanning.set(true);
     this.result.set(null);
-    this.api.post<ScanResult>('/controle/scan', { qrCode: code, compagnieId: this.compagnieId }).subscribe({
+    this.api.post<ScanResult>('/controle/scan', { qrCode: code }).subscribe({
       next: (data) => {
         this.scanning.set(false);
         this.result.set(data);

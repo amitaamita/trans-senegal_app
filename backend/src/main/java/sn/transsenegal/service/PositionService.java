@@ -28,9 +28,13 @@ public class PositionService {
     private final SimpMessagingTemplate messagingTemplate;
 
     @Transactional
-    public PositionBus envoyerPosition(PositionDTO dto) {
+    public PositionBus envoyerPosition(PositionDTO dto, Long chauffeurId) {
         Trajet trajet = trajetRepository.findById(dto.getTrajetId())
                 .orElseThrow(() -> new RuntimeException("Trajet non trouvé avec l'ID: " + dto.getTrajetId()));
+        // Un chauffeur n'envoie la position que pour un trajet qui lui est attribué
+        if (trajet.getChauffeur() == null || !trajet.getChauffeur().getId().equals(chauffeurId)) {
+            throw new RuntimeException("Ce trajet ne vous est pas attribué");
+        }
         if (trajet.getStatut() != StatutTrajet.EN_COURS) {
             throw new RuntimeException("Le suivi GPS est arrêté pour ce trajet");
         }

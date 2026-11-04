@@ -31,24 +31,16 @@ public class ControleController {
             throw new IllegalArgumentException("Le code QR ou code billet est obligatoire");
         }
 
+        // La compagnie qui contrôle est toujours celle du compte connecté (jamais une valeur envoyée par la page)
         Long compagnieId = null;
-        try {
-            Utilisateur currentUser = authService.getCurrentUser();
-            if (currentUser instanceof Compagnie c) {
-                compagnieId = c.getId();
-            } else if (currentUser instanceof Chauffeur ch && ch.getCompagnie() != null) {
-                compagnieId = ch.getCompagnie().getId();
-            } else if (currentUser != null) {
-                compagnieId = currentUser.getId();
-            }
-        } catch (Exception ignored) {
+        Utilisateur currentUser = authService.getCurrentUser();
+        if (currentUser instanceof Compagnie c) {
+            compagnieId = c.getId();
+        } else if (currentUser instanceof Chauffeur ch && ch.getCompagnie() != null) {
+            compagnieId = ch.getCompagnie().getId();
         }
-
-        if (compagnieId == null && body != null && body.containsKey("compagnieId")) {
-            try {
-                compagnieId = Long.valueOf(String.valueOf(body.get("compagnieId")));
-            } catch (Exception ignored) {
-            }
+        if (compagnieId == null) {
+            throw new RuntimeException("Seule une compagnie de transport peut contrôler les billets");
         }
 
         Map<String, Object> resultat = controleService.scannerQrCode(code.trim(), compagnieId);
