@@ -179,6 +179,8 @@ export class BusCarteComponent implements AfterViewInit, OnDestroy {
 
   private map: L.Map | null = null;
   private markers: Map<number, L.Marker> = new Map();
+  /** Bus cadrés lors du dernier ajustement : on ne recadre que si la liste change. */
+  private busCadres = '';
   private wsSub: Subscription | null = null;
   private pollInterval: any = null;
 
@@ -242,11 +244,24 @@ export class BusCarteComponent implements AfterViewInit, OnDestroy {
     // Ajouter ou mettre à jour les marqueurs
     list.forEach(b => this.updateOrAddMarker(b));
 
-    // Ajuster le zoom si des bus sont présents
-    if (list.length > 0 && this.markers.size > 0 && !this.selectedBus()) {
+    // Cadrage seulement au premier affichage ou quand la liste des bus change :
+    // l'actualisation périodique ne doit pas annuler le déplacement de la carte par l'utilisateur
+    const ids = Array.from(this.markers.keys()).sort((a, b) => a - b).join(',');
+    if (list.length > 0 && this.markers.size > 0 && !this.selectedBus() && ids !== this.busCadres) {
+      this.busCadres = ids;
       const group = L.featureGroup(Array.from(this.markers.values()));
+      // Le panneau « Bus actifs » recouvre une partie de la carte : les bus sont cadrés dans la zone restée visible
+      const panneau = document.querySelector('.map-page .legend') as HTMLElement | null;
+      const carte = this.map.getContainer().getBoundingClientRect();
+      const p = panneau?.getBoundingClientRect();
+      const masqueBas = p && p.width > carte.width * 0.6 ? Math.min(Math.max(0, carte.bottom - p.top), carte.height - 200) : 0;
+      const masqueDroite = p && p.width <= carte.width * 0.6 ? Math.min(Math.max(0, carte.right - p.left), carte.width - 200) : 0;
       // Zoom limité : avec un seul bus, on garde la région autour au lieu de zoomer au maximum sur lui
-      this.map.fitBounds(group.getBounds().pad(0.2), { maxZoom: 10 });
+      this.map.fitBounds(group.getBounds().pad(0.2), {
+        maxZoom: 10,
+        paddingTopLeft: [40, 40],
+        paddingBottomRight: [40 + masqueDroite, 40 + masqueBas],
+      });
     }
   }
 

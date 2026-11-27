@@ -607,6 +607,36 @@ body {
   cursor: not-allowed;
 }
 
+/* Infobulle immédiate sur les places non disponibles */
+.seat[data-tip] { position: relative; }
+.seat[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 8px);
+  transform: translate(-4px, -50%);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #1f2430;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s, transform 0.15s;
+  z-index: 10;
+}
+.seat[data-tip][data-tip-side="left"]::after {
+  left: auto;
+  right: calc(100% + 8px);
+  transform: translate(4px, -50%);
+}
+.seat[data-tip]:hover::after {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
 .seat-selected {
   background: var(--primary);
   color: #fff;

@@ -199,7 +199,7 @@ interface Chauffeur {
               <div class="batch-row" *ngFor="let row of trajetRows.controls; let i = index" [formGroup]="row">
                 <div class="batch-row-header">
                   <span class="batch-row-title">Trajet {{ i + 1 }}</span>
-                  <button type="button" class="btn-icon btn-danger" *ngIf="trajetRows.length > 1" (click)="removeRow(i)" title="Supprimer cette ligne" aria-label="Supprimer cette ligne"><span class="material-icons">delete</span></button>
+                  <button type="button" class="row-remove" *ngIf="trajetRows.length > 1" (click)="removeRow(i)" title="Supprimer ce trajet" aria-label="Supprimer ce trajet"><span class="material-icons">delete_outline</span></button>
                 </div>
                 <div class="form-row">
                   <div class="form-group">
@@ -298,8 +298,11 @@ interface Chauffeur {
     .btn-icon.icon-edit .material-icons { color: var(--primary); }
     .btn-icon.icon-delete .material-icons { color: var(--danger); }
     .btn-icon.icon-delete:hover { background: var(--danger-light); }
-    .btn-icon.btn-danger { background: var(--danger); }
-    .btn-icon.btn-danger .material-icons { color: #fff; }
+    .batch-row-header { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 12px; }
+    .batch-row-title { font-size: 15px; font-weight: 700; }
+    .row-remove { display: inline-flex; padding: 5px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+    .row-remove .material-icons { font-size: 18px; color: var(--danger); }
+    .row-remove:hover { background: var(--danger-light); }
     .badge { padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; }
     .badge-info { background: rgba(26,115,232,0.12); color: var(--primary); }
     .badge-success { background: rgba(0,200,83,0.12); color: var(--success-text); }

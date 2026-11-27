@@ -2,6 +2,7 @@ package sn.transsenegal.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sn.transsenegal.entity.Reservation;
@@ -70,6 +71,12 @@ public class PaiementService {
 
             reservation.setStatut(StatutReservation.CONFIRMEE);
             reservation.setDateExpiration(null);
+            try {
+                // Force l'écriture maintenant : l'index unique (trajet, place) refuse une place déjà vendue
+                reservationRepository.saveAndFlush(reservation);
+            } catch (DataIntegrityViolationException e) {
+                throw new RuntimeException("Cette place a déjà été vendue pour ce trajet. Veuillez choisir une autre place.");
+            }
 
             // Generate billet
             var billet = billetService.genererBillet(reservationId);

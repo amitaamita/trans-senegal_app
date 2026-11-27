@@ -94,7 +94,10 @@ public class ControleService {
             }
             case UTILISE -> {
                 controle.setResultat(ResultatControle.DEJA_UTILISE);
-                controle.setMessage("Ce billet a déjà été utilisé le " + (billet.getDateValidation() != null ? billet.getDateValidation() : ""));
+                controle.setMessage(billet.getDateValidation() != null
+                        ? "Ce billet a déjà été utilisé le " + billet.getDateValidation()
+                                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy 'à' HH:mm"))
+                        : "Ce billet a déjà été utilisé");
                 resultat.put("valide", false);
                 resultat.put("dejaUtilise", true);
                 resultat.put("statut", "DEJA_UTILISE");

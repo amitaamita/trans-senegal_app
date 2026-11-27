@@ -76,7 +76,7 @@ const API = 'http://localhost:8080/api';
               <div class="bus-container">
                 <div class="bus-driver">
                   <span class="material-icons">drive_eta</span>
-                  <span>{{trajet.chauffeur ? (trajet.chauffeur.prenom + ' ' + trajet.chauffeur.nom) : 'Chauffeur non affecté'}}<small *ngIf="trajet.chauffeur?.telephone"> · Téléphone {{trajet.chauffeur.telephone}}</small></span>
+                  <span>{{trajet.chauffeur ? (trajet.chauffeur.prenom + ' ' + trajet.chauffeur.nom) : 'Chauffeur non affecté'}}</span>
                 </div>
                 <div class="bus-aisle"></div>
                     <div class="seat-grid">
@@ -86,7 +86,9 @@ const API = 'http://localhost:8080/api';
                       class="seat"
                       [class]="getSeatClass(place)"
                       (click)="selectSeat(place)"
-                      [title]="'Place ' + place.numero"
+                      [attr.data-tip]="getSeatTooltip(place)"
+                      [attr.data-tip-side]="i % 10 >= 5 ? 'left' : 'right'"
+                      [attr.aria-label]="getSeatTooltip(place) || ('Place ' + place.numero)"
                     >{{place.numero}}</div>
                   }
                 </div>
@@ -260,6 +262,13 @@ export class ReservationComponent implements OnInit {
     if (place.statut === 'OCCUPEE') return 'seat seat-occupee';
     if (place.statut === 'RESERVEE') return 'seat seat-reservee';
     return 'seat seat-libre';
+  }
+
+  getSeatTooltip(place: any): string | null {
+    if (this.selectedSeat?.id === place.id) return null;
+    if (place.statut === 'OCCUPEE') return `Place ${place.numero} déjà réservée`;
+    if (place.statut === 'RESERVEE') return `Place ${place.numero} en cours de réservation`;
+    return null;
   }
 
   get trajetFerme(): boolean {

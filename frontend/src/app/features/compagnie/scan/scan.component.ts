@@ -8,12 +8,15 @@ interface ScanResult {
   statut: string;
   message: string;
   reservation?: { code: string; passager: string; trajet: string; };
+  placeNumero?: number;
 }
 
 interface ScanEntry {
   qrCode: string;
   statut: string;
   time: string;
+  passager?: string;
+  siege?: number;
 }
 
 @Component({
@@ -48,7 +51,7 @@ interface ScanEntry {
             <div class="result-text">
               <h4>{{ result()!.message }}</h4>
               <p *ngIf="result()!.reservation">
-                {{ result()!.reservation.code }} — {{ result()!.reservation.passager }}
+                {{ result()!.reservation.code }} — {{ result()!.reservation.passager }}<ng-container *ngIf="result()!.placeNumero"> · Siège {{ result()!.placeNumero }}</ng-container>
               </p>
             </div>
           </div>
@@ -66,6 +69,7 @@ interface ScanEntry {
               <span class="history-status" [ngClass]="getStatusClass(h.statut)"><span class="material-icons">{{ (h.statut === 'VALID' || h.statut === 'VALIDE') ? 'check' : h.statut === 'DEJA_UTILISE' ? 'priority_high' : 'close' }}</span></span>
               <div class="history-info">
                 <span class="history-code">{{ h.qrCode }}</span>
+                <span *ngIf="h.passager" class="history-passager">{{ h.passager }}<ng-container *ngIf="h.siege"> · Siège {{ h.siege }}</ng-container></span>
                 <span class="history-time">{{ h.time }}</span>
               </div>
             </div>
@@ -126,6 +130,7 @@ interface ScanEntry {
     .history-status.s-used { background: rgba(255,152,0,0.15); color: var(--warning-text); }
     .history-info { display: flex; flex-direction: column; gap: 3px; }
     .history-code { font-size: 14px; font-weight: 700; color: var(--text-primary); letter-spacing: 0.3px; }
+    .history-passager { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
     .history-time { font-size: 12px; color: var(--text-secondary); }
     .mini-spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; vertical-align: middle; margin-right: 6px; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -151,7 +156,15 @@ export class ScanComponent {
       next: (data) => {
         this.scanning.set(false);
         this.result.set(data);
-        this.scanHistory.unshift({ qrCode: code, statut: data.statut, time: new Date().toLocaleTimeString('fr-FR') });
+        // Un billet déjà utilisé est signalé dans le résultat, mais n'entre pas dans l'historique
+        if (data.statut === 'DEJA_UTILISE') return;
+        this.scanHistory.unshift({
+          qrCode: code,
+          statut: data.statut,
+          time: new Date().toLocaleTimeString('fr-FR'),
+          passager: data.reservation?.passager,
+          siege: data.placeNumero,
+        });
         if (this.scanHistory.length > 20) this.scanHistory.pop();
       },
       error: (err) => { 
