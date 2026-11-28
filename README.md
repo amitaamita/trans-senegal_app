@@ -271,7 +271,7 @@ Ouvrir le navigateur à l'adresse : **http://localhost:4200**
 
 | Rôle | Email | Mot de passe | Fonctionnalités |
 |------|-------|-------------|----------------| |    
-| Administrateur | admin@transsenegal.sn | Admin@123 /password | Dashboard, gestion gares/trajets/véhicules/chauffeurs/utilisateurs, contrôle billets |
+| Administrateur | admin@transsenegal.sn | password | Dashboard, gestion gares/trajets/véhicules/chauffeurs/utilisateurs, contrôle billets |
 | Compagnie | contact@dakardemdikk.sn | Compagnie@123 | Dashboard, gestion trajets/véhicules/chauffeurs, réservations, scan billets |  
 | Chauffeur | moussa.ndiaye@transsenegal.sn | Chauffeur@123 | Dashboard, mes trajets, GPS temps réel |        
 | Chauffeur | ibrahima.diop@transsenegal.sn | Chauffeur@123 | Dashboard, mes trajets, GPS temps réel |                                   

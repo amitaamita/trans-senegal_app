@@ -239,6 +239,19 @@ CREATE TABLE points_trajet (
 );
 
 -- ==============================================
+-- TABLE ACTIVITES (journal des événements affiché sur le tableau de bord admin)
+-- ==============================================
+CREATE TABLE activites (
+    id BIGSERIAL PRIMARY KEY,
+    type VARCHAR(50) NOT NULL,
+    message VARCHAR(500) NOT NULL,
+    date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    utilisateur_email VARCHAR(255),
+    utilisateur_nom VARCHAR(255)
+);
+CREATE INDEX idx_activites_date_creation ON activites(date_creation DESC);
+
+-- ==============================================
 -- DONNÉES INITIALES
 -- ==============================================
 
