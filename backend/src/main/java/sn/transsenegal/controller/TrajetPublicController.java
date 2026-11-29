@@ -15,6 +15,25 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * La recherche de trajets par le passager (RG34) : liste des trajets encore réservables
+ * et recherche par ville de départ, ville d'arrivée et date.
+ * Ce fichier partage le préfixe /api/trajets avec TrajetController.
+ * Préfixe d'URL commun : /api/trajets
+ * Rôle requis (SecurityConfig) : aucun (permitAll) : on peut chercher un trajet sans compte.
+ * QUI L'APPELLE : l'écran features/passager/recherche (route /passager/recherche).
+ * DANS LE PARCOURS : la toute première étape du passager : « je veux aller de Dakar à
+ * Saint-Louis le 20 décembre » → liste des bus proposés → choix d'un trajet → réservation.
+ *
+ * PETIT LEXIQUE :
+ * - Contrôleur : classe qui reçoit les requêtes HTTP envoyées par Angular et renvoie une réponse.
+ *   Ici il lit directement la base via les repositories (TrajetRepository, ReservationRepository).
+ * - Endpoint : une adresse d'API, ex. « POST /api/trajets/recherche ».
+ * - @GetMapping / @PostMapping : lecture / envoi de données (ici les critères de recherche).
+ * - @RequestBody : le JSON envoyé par le formulaire de recherche, lu ici comme un dictionnaire (Map).
+ * - ResponseEntity.ok(...) : réponse HTTP 200 avec la liste en JSON.
+ */
 @RestController
 @RequestMapping("/api/trajets")
 @RequiredArgsConstructor
@@ -24,6 +43,14 @@ public class TrajetPublicController {
     private final TrajetRepository trajetRepository;
     private final ReservationRepository reservationRepository;
 
+    /*
+     * GET /api/trajets/disponibles
+     * QUI L'APPELLE : features/passager/recherche, à l'ouverture de l'écran (avant toute recherche).
+     * REÇOIT : rien.
+     * FAIT : garde seulement les trajets réservables (voir trajetReservable plus bas) et les
+     *   transforme en objets simples pour l'affichage.
+     * RENVOIE : 200 + la liste (villes, date, heure, prix, places restantes, compagnie...).
+     */
     @GetMapping("/disponibles")
     public ResponseEntity<List<Map<String, Object>>> getTrajetsDisponibles() {
         List<Trajet> trajets = trajetRepository.findAll().stream()
@@ -32,6 +59,19 @@ public class TrajetPublicController {
         return ResponseEntity.ok(convertToDTO(trajets));
     }
 
+    /*
+     * POST /api/trajets/recherche
+     * QUI L'APPELLE : features/passager/recherche, bouton « Rechercher ».
+     * REÇOIT : { villeDepart, villeArrivee, dateDepart } ; chaque critère est facultatif.
+     * FAIT (RG34), étape par étape :
+     *   1. part de tous les trajets réservables ;
+     *   2. filtre sur la ville de départ (le nom de la ville CONTIENT le texte tapé, sans
+     *      tenir compte des majuscules : « dak » trouve « Dakar ») ;
+     *   3. même filtre sur la ville d'arrivée ;
+     *   4. filtre sur la date (seul le jour compte, l'heure est ignorée). Si la date est mal
+     *      écrite, ce filtre est simplement ignoré.
+     * RENVOIE : 200 + la liste des trajets trouvés (vide si aucun).
+     */
     @PostMapping("/recherche")
     public ResponseEntity<List<Map<String, Object>>> rechercherTrajets(
             @RequestBody Map<String, Object> body) {
@@ -80,6 +120,8 @@ public class TrajetPublicController {
         return ResponseEntity.ok(convertToDTO(trajets));
     }
 
+    // Un trajet est proposé au passager seulement s'il est PLANIFIE (pas démarré, pas terminé),
+    // rattaché à une compagnie, et si son départ est encore dans le futur.
     private boolean trajetReservable(Trajet trajet) {
         return trajet.getStatut() == StatutTrajet.PLANIFIE
                 && trajet.getCompagnie() != null
@@ -95,6 +137,8 @@ public class TrajetPublicController {
         return result;
     }
 
+    // Transforme un trajet en objet simple pour l'écran de recherche. On ne renvoie que le nom
+    // du chauffeur (aucune coordonnée personnelle), car cette adresse est publique.
     private Map<String, Object> convertSingleToDTO(Trajet t) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", t.getId());
@@ -110,6 +154,7 @@ public class TrajetPublicController {
         map.put("prix", t.getPrix());
         map.put("statut", t.getStatut() != null ? t.getStatut().name() : "");
         map.put("nbPlacesTotal", t.getNbPlacesTotal());
+        // Places restantes = places du trajet - réservations payées ou en cours de paiement (non expirées)
         long reservations = reservationRepository.countActiveByTrajetId(t.getId(),
             StatutReservation.CONFIRMEE, StatutReservation.EN_ATTENTE, LocalDateTime.now());
         map.put("nbPlacesDisponible", Math.max(0L, (t.getNbPlacesTotal() != null ? t.getNbPlacesTotal() : 0) - reservations));

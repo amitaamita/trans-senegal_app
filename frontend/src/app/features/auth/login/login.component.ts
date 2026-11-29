@@ -5,10 +5,25 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * L'écran de connexion, à l'adresse /login (page publique, sans guard).
+ * L'utilisateur tape son e-mail et son mot de passe ; s'ils sont bons, il est envoyé dans
+ * l'espace de son rôle (passager, compagnie, chauffeur ou admin).
+ * Un composant = un morceau d'écran (code TypeScript + gabarit HTML + styles).
+ * « standalone: true » : il déclare lui-même ce qu'il utilise dans « imports ».
+ * APPELLE LE SERVEUR : POST /api/auth/connexion (via AuthService.login)
+ * DANS LE PARCOURS : premier écran. Avant : /register (si pas de compte).
+ *                    Après : /passager (tableau de bord) pour un passager.
+ */
 @Component({
   selector: 'app-login',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  // Gabarit inline : colonne de gauche décorative (logo, atouts), colonne de droite avec le
+  // formulaire. [formGroup]="form" relie le formulaire HTML à l'objet form du code ;
+  // (ngSubmit)="onSubmit()" appelle onSubmit au clic sur « Se connecter ».
+  // Le petit bouton œil inverse showPassword pour afficher/masquer le mot de passe.
   template: `
     <div class="auth-page">
       <div class="auth-left animate-fade-in">
@@ -128,24 +143,40 @@ import { NotificationService } from '../../../core/services/notification.service
     }
   `]
 })
+// form = le formulaire réactif (FormGroup : un groupe de champs avec leurs règles).
+// loading = vrai pendant l'attente de la réponse (le bouton affiche une roue et est désactivé).
+// error = message d'erreur affiché sous les champs.
 export class LoginComponent {
   form: FormGroup;
   loading = false;
   error = '';
   showPassword = false;
 
+  // Le constructeur reçoit les outils dont l'écran a besoin (injection de dépendances) :
+  // FormBuilder pour fabriquer le formulaire, AuthService, NotificationService (toasts)
+  // et Router pour changer de page.
   constructor(
     private fb: FormBuilder,
     private auth: AuthService,
     private ns: NotificationService,
     private router: Router
   ) {
+    // Validators = règles de validation : e-mail obligatoire et au bon format,
+    // mot de passe obligatoire. Tant qu'elles ne sont pas respectées, form.invalid vaut true.
     this.form = this.fb.group({
       email: ['', [Validators.required, Validators.email]],
       motDePasse: ['', Validators.required]
     });
   }
 
+  // Appelée au clic sur « Se connecter » (envoi du formulaire).
+  // 1) Si le formulaire est invalide, on ne fait rien.
+  // 2) Sinon on envoie POST /api/auth/connexion via auth.login(...).
+  //    subscribe(...) = « écoute la réponse quand elle arrivera » (Observable).
+  // 3) Succès : AuthService a déjà enregistré le jeton ; on affiche un toast et Router.navigate
+  //    envoie vers l'espace du rôle (ex. Awa, passagère → /passager).
+  // 4) Erreur (mauvais mot de passe…) : on affiche le message du serveur, ou « Identifiants incorrects ».
+  // C'est le serveur qui vérifie vraiment le mot de passe : l'écran ne fait qu'afficher le résultat.
   onSubmit(): void {
     if (this.form.invalid) return;
     this.loading = true;

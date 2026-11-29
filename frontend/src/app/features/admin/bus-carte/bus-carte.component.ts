@@ -5,6 +5,28 @@ import { WebsocketService } from '../../../core/services/websocket.service';
 import L from 'leaflet';
 import { Subscription } from 'rxjs';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Écran « Carte des bus » de l'administrateur, adresse /admin/bus-carte (rôle ADMINISTRATEUR).
+ * Il affiche une carte du Sénégal avec un marqueur 🚌 pour chaque bus dont le trajet est EN_COURS,
+ * et un panneau à droite qui liste ces bus (en mouvement / à l'arrêt).
+ * APPELLE LE SERVEUR :
+ *   - GET /api/position/actives : la dernière position connue de chaque bus en circulation.
+ *   - WebSocket (http://localhost:8080/ws), canal STOMP /topic/positions : le serveur y pousse
+ *     chaque nouvelle position envoyée par le GPS d'un chauffeur, en temps réel.
+ * DANS LE PARCOURS : quand un chauffeur démarre son trajet et active le GPS (écran /chauffeur/gps/:id),
+ * son bus apparaît ici. L'admin surveille la flotte de toutes les compagnies en direct.
+ *
+ * Jargon :
+ *   - Leaflet (variable L) : bibliothèque qui dessine une carte interactive (fond OpenStreetMap,
+ *     marqueurs, bulles « popup »).
+ *   - WebSocket / STOMP : connexion qui reste ouverte avec le serveur. Au lieu de redemander
+ *     sans arrêt « où est le bus ? », c'est le serveur qui envoie l'info dès qu'elle change.
+ *     STOMP est le petit protocole qui organise les messages en « canaux » (topics).
+ */
+
+// Forme d'un bus actif tel que le renvoie le serveur (une ligne par trajet EN_COURS).
+// enMouvement = true si le bus envoie encore des positions, false s'il s'est arrêté.
 interface BusActif {
   trajetId: number;
   trajetCode: string;
@@ -19,10 +41,14 @@ interface BusActif {
   enMouvement: boolean;
 }
 
+// Un composant Angular = un morceau d'écran : une classe TypeScript (la logique)
+// + un gabarit HTML (ce qu'on voit) + des styles. « standalone » : il n'a pas besoin d'un module.
 @Component({
   selector: 'app-bus-carte',
   standalone: true,
   imports: [CommonModule],
+  // Gabarit inline : la div #bus-carte-map reçoit la carte Leaflet ; le panneau « Bus actifs »
+  // affiche les compteurs, la liste cliquable des bus (clic = focusBus) et un message si aucun bus.
   template: `
     <div class="map-page">
       <div class="map-full" id="bus-carte-map"></div>
@@ -166,10 +192,15 @@ interface BusActif {
     }
   `],
 })
+// AfterViewInit : on attend que le HTML soit affiché avant de créer la carte (Leaflet a besoin de la div).
+// OnDestroy : on nettoie (minuterie, WebSocket, carte) quand on quitte la page.
 export class BusCarteComponent implements AfterViewInit, OnDestroy {
   private api = inject(ApiService);
   private ws = inject(WebsocketService);
 
+  // signal() : une variable « réactive ». Quand on change sa valeur avec .set(),
+  // l'écran se met à jour tout seul. computed() : valeur calculée à partir d'autres signaux
+  // (ici les compteurs total / en mouvement / à l'arrêt se recalculent automatiquement).
   loading = signal(true);
   buses = signal<BusActif[]>([]);
   busCount = computed(() => this.buses().length);
@@ -177,13 +208,27 @@ export class BusCarteComponent implements AfterViewInit, OnDestroy {
   stoppedCount = computed(() => this.buses().filter(b => !b.enMouvement).length);
   selectedBus = signal<BusActif | null>(null);
 
+  // La carte Leaflet et un dictionnaire « id du trajet → marqueur » pour retrouver
+  // et déplacer le bon marqueur au lieu d'en recréer un à chaque position.
   private map: L.Map | null = null;
   private markers: Map<number, L.Marker> = new Map();
   /** Bus cadrés lors du dernier ajustement : on ne recadre que si la liste change. */
   private busCadres = '';
+  // wsSub : l'abonnement au WebSocket (à couper en quittant). pollInterval : la minuterie.
   private wsSub: Subscription | null = null;
   private pollInterval: any = null;
 
+  /**
+   * Appelée automatiquement par Angular une fois l'écran affiché.
+   * 1) crée la carte (petit délai de 150 ms pour que la div existe bien) ;
+   * 2) ouvre la connexion WebSocket ;
+   * 3) charge une première fois la liste des bus (GET /api/position/actives) ;
+   * 4) s'abonne au canal temps réel : chaque message reçu déplace le bon marqueur ;
+   * 5) lance une minuterie (setInterval = répéter une action toutes les X ms) qui recharge
+   *    la liste toutes les 10 secondes, en secours si un message WebSocket est perdu.
+   * subscribe() : un Observable est un flux de données qui arrivera plus tard ;
+   * subscribe dit « quand une donnée arrive, fais ceci ».
+   */
   ngAfterViewInit(): void {
     setTimeout(() => this.initMap(), 150);
     this.ws.connect();
@@ -201,6 +246,10 @@ export class BusCarteComponent implements AfterViewInit, OnDestroy {
     this.pollInterval = setInterval(() => this.loadBuses(false), 10000);
   }
 
+  /**
+   * Crée la carte Leaflet centrée sur le Sénégal (zoom 8) avec le fond OpenStreetMap.
+   * Si la div n'est pas encore dans la page, on réessaie 100 ms plus tard.
+   */
   private initMap(): void {
     if (this.map) return;
     if (!document.getElementById('bus-carte-map')) {
@@ -214,6 +263,12 @@ export class BusCarteComponent implements AfterViewInit, OnDestroy {
     }).addTo(this.map);
   }
 
+  /**
+   * Charge les bus en circulation : GET /api/position/actives.
+   * Appelée au démarrage, par le bouton « Actualiser » et toutes les 10 s (sans spinner).
+   * Réponse : on met à jour la liste (le panneau) puis les marqueurs de la carte.
+   * Erreur : on arrête juste le chargement, la carte garde ce qu'elle avait.
+   */
   loadBuses(showLoading = true): void {
     if (showLoading) this.loading.set(true);
     this.api.get<BusActif[]>('/position/actives').subscribe({
@@ -229,6 +284,14 @@ export class BusCarteComponent implements AfterViewInit, OnDestroy {
     });
   }
 
+  /**
+   * Met la carte en accord avec la liste reçue du serveur :
+   * - enlève les marqueurs des bus qui ne sont plus EN_COURS (trajet terminé) ;
+   * - ajoute ou déplace les autres ;
+   * - recadre la carte pour voir tous les bus, mais seulement si la liste des bus a changé
+   *   (sinon l'admin perdrait son zoom toutes les 10 s). Le cadrage tient compte du panneau
+   *   qui cache une partie de la carte.
+   */
   private syncMarkers(list: BusActif[]): void {
     if (!this.map) return;
     const currentIds = new Set(list.map(b => b.trajetId));
@@ -265,6 +328,12 @@ export class BusCarteComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  /**
+   * Crée ou met à jour le marqueur d'un bus.
+   * Icône bleue qui « pulse » si le bus roule, orange s'il est à l'arrêt, avec le code du trajet dessous.
+   * La bulle (popup) montre : Dakar → Saint-Louis, compagnie, chauffeur, véhicule, heure de la dernière position.
+   * Si le marqueur existe déjà on le déplace (setLatLng) ; sinon on le crée et un clic le sélectionne.
+   */
   private updateOrAddMarker(b: BusActif): void {
     if (!this.map || typeof b.latitude !== 'number' || typeof b.longitude !== 'number') return;
     const existingMarker = this.markers.get(b.trajetId);
@@ -331,6 +400,13 @@ export class BusCarteComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  /**
+   * Traite un message temps réel reçu par WebSocket.
+   * - type STOPPED : le chauffeur a arrêté le GPS / terminé → le bus passe « à l'arrêt » (orange).
+   * - sinon c'est une nouvelle position : on met à jour latitude/longitude du bus et on le marque en mouvement.
+   *   Si ce bus n'était pas encore dans la liste (il vient de démarrer), on l'ajoute avec des valeurs par défaut.
+   * Au final on remet la liste à jour dans le signal, ce qui rafraîchit le panneau.
+   */
   private handleLivePosition(pos: any): void {
     if (pos.type === 'STOPPED') {
       const updated = this.buses().map(b => b.trajetId === pos.trajetId ? { ...b, enMouvement: false } : b);
@@ -383,6 +459,10 @@ export class BusCarteComponent implements AfterViewInit, OnDestroy {
     this.buses.set(updated);
   }
 
+  /**
+   * Clic sur un bus dans le panneau : on le sélectionne, la carte « vole » vers lui (zoom 12)
+   * et on ouvre sa bulle d'informations.
+   */
   focusBus(b: BusActif): void {
     this.selectedBus.set(b);
     if (!this.map) return;
@@ -391,6 +471,10 @@ export class BusCarteComponent implements AfterViewInit, OnDestroy {
     marker?.openPopup();
   }
 
+  /**
+   * Appelée quand on quitte la page : on arrête la minuterie, on se désabonne du WebSocket
+   * et on détruit la carte, pour ne pas laisser tourner des choses en arrière-plan.
+   */
   ngOnDestroy(): void {
     if (this.pollInterval) clearInterval(this.pollInterval);
     if (this.wsSub) this.wsSub.unsubscribe();

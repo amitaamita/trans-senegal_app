@@ -4,15 +4,31 @@ import { ReactiveFormsModule, FormBuilder } from '@angular/forms';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Écran « Utilisateurs », adresse /admin/utilisateurs (rôle ADMINISTRATEUR).
+ * L'admin y voit tous les comptes (passagers, compagnies, chauffeurs, administrateurs), 10 par page,
+ * peut chercher par nom, prénom ou email, activer / désactiver un compte et le supprimer.
+ * Il n'y a pas de création ici : les passagers s'inscrivent eux-mêmes, les compagnies sont créées
+ * dans /admin/compagnies.
+ * APPELLE LE SERVEUR : GET /api/admin/utilisateurs, PUT /api/admin/utilisateurs/{id}, DELETE /api/admin/utilisateurs/{id}.
+ * DANS LE PARCOURS : par exemple, l'admin désactive le compte d'un passager qui abuse ;
+ * c'est le serveur qui l'empêchera ensuite de se connecter.
+ */
+
+// Forme d'un compte utilisateur renvoyé par le serveur.
 interface Utilisateur {
   id: number; nom: string; prenom: string; email: string;
   role: string; actif: boolean; dateCreation: string;
 }
 
+// Composant Angular = un morceau d'écran (classe TypeScript + gabarit HTML + styles).
 @Component({
   selector: 'app-gestion-utilisateurs',
   standalone: true,
   imports: [CommonModule, DatePipe, ReactiveFormsModule],
+  // Gabarit inline : recherche, tableau paginé (badge de rôle, bouton Actif/Inactif cliquable,
+  // bouton supprimer) et boutons Précédent / Suivant.
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -105,11 +121,14 @@ interface Utilisateur {
     @media (max-width: 768px) { .data-table.table-mobile-cards td.actions-cell { justify-content: flex-end; gap: 4px; } .data-table.table-mobile-cards td.actions-cell::before { margin-right: auto; } }
   `],
 })
+// OnInit : permet d'avoir ngOnInit(), lancée au chargement de la page.
 export class GestionUtilisateursComponent implements OnInit {
   private api = inject(ApiService);
   private fb = inject(FormBuilder);
   private notify = inject(NotificationService);
 
+  // searchCtrl : le champ de recherche. signal() : variable réactive, l'écran suit ses changements.
+  // Pagination locale de 10 lignes : computed() recalcule le nombre de pages et les lignes visibles.
   searchCtrl = this.fb.control('');
   utilisateurs = signal<Utilisateur[]>([]);
   filtered = signal<Utilisateur[]>([]);
@@ -118,11 +137,13 @@ export class GestionUtilisateursComponent implements OnInit {
   totalPages = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
   pageItems = computed(() => this.filtered().slice((this.page() - 1) * this.pageSize, this.page() * this.pageSize));
 
+  /** Au chargement : charge les comptes ; à chaque frappe dans la recherche, retour page 1 et nouveau filtre. */
   ngOnInit(): void {
     this.loadUsers();
     this.searchCtrl.valueChanges.subscribe(() => { this.page.set(1); this.applyFilter(); });
   }
 
+  /** GET /api/admin/utilisateurs : remplit la liste puis applique le filtre. Erreur → notification. */
   private loadUsers(): void {
     this.api.get<Utilisateur[]>('/admin/utilisateurs').subscribe({
       next: (d) => { this.utilisateurs.set(d || []); this.applyFilter(); },
@@ -130,6 +151,10 @@ export class GestionUtilisateursComponent implements OnInit {
     });
   }
 
+  /**
+   * Filtre local sur le nom, le prénom ou l'email (ex. « diop » ou « @gmail »).
+   * Si la page courante n'existe plus après le filtre, on revient sur la dernière page.
+   */
   private applyFilter(): void {
     const q = (this.searchCtrl.value || '').toLowerCase();
     this.filtered.set(this.utilisateurs().filter(u =>
@@ -138,10 +163,15 @@ export class GestionUtilisateursComponent implements OnInit {
     this.page.set(Math.min(this.page(), this.totalPages()));
   }
 
+  /** Boutons Précédent / Suivant, sans sortir des bornes. */
   goToPage(p: number): void {
     this.page.set(Math.min(Math.max(1, p), this.totalPages()));
   }
 
+  /**
+   * Clic sur « Actif / Inactif » : renvoie le compte avec actif inversé par PUT /api/admin/utilisateurs/{id},
+   * puis recharge la liste. Un compte inactif ne peut plus se connecter (contrôle fait par le serveur).
+   */
   toggleActif(u: Utilisateur): void {
     this.api.put(`/admin/utilisateurs/${u.id}`, { ...u, actif: !u.actif }).subscribe({
       next: () => this.loadUsers(),
@@ -149,6 +179,7 @@ export class GestionUtilisateursComponent implements OnInit {
     });
   }
 
+  /** Bouton poubelle : confirmation, puis DELETE /api/admin/utilisateurs/{id} et rechargement. */
   deleteUser(id: number): void {
     if (!confirm('Supprimer cet utilisateur ?')) return;
     this.api.delete(`/admin/utilisateurs/${id}`).subscribe({
@@ -157,11 +188,13 @@ export class GestionUtilisateursComponent implements OnInit {
     });
   }
 
+  /** Classe CSS (couleur) du badge selon le rôle. */
   getRoleClass(r: string): string {
     const map: Record<string, string> = { ADMIN: 'badge-admin', ADMINISTRATEUR: 'badge-admin', COMPAGNIE: 'badge-compagnie', CHAUFFEUR: 'badge-chauffeur', PASSAGER: 'badge-passager' };
     return map[r] || 'badge-passager';
   }
 
+  /** Texte lisible du rôle : COMPAGNIE → « Compagnie », ADMINISTRATEUR → « Administrateur »... */
   getRoleLabel(r: string): string {
     const map: Record<string, string> = { ADMIN: 'Administrateur', ADMINISTRATEUR: 'Administrateur', COMPAGNIE: 'Compagnie', CHAUFFEUR: 'Chauffeur', PASSAGER: 'Passager' };
     return map[r] || r;

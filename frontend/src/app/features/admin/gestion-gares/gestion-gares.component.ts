@@ -6,15 +6,33 @@ import { Observable, catchError, debounceTime, distinctUntilChanged, filter, map
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Écran « Gestion des gares », adresse /admin/gares (rôle ADMINISTRATEUR).
+ * L'admin y liste les gares routières (10 par page), filtre par ville ou par nom,
+ * en crée une ou plusieurs d'un coup, les modifie et les supprime.
+ * Chaque gare a une latitude et une longitude : elles servent à placer la gare sur la carte
+ * et, côté chauffeur, à savoir vers où avance le bus (gare d'arrivée).
+ * APPELLE LE SERVEUR : GET /api/gares, POST /api/gares, PUT /api/gares/{id}, DELETE /api/gares/{id}.
+ * APPELLE AUSSI un service externe : Nominatim d'OpenStreetMap (https://nominatim.openstreetmap.org/search)
+ * pour trouver automatiquement les coordonnées d'une gare à partir de son nom et de sa ville.
+ * DANS LE PARCOURS : l'admin crée d'abord les gares (ex. « Gare routière des Baux Maraîchers » à Dakar,
+ * « Gare routière » à Saint-Louis). Ensuite les compagnies choisissent ces gares quand elles créent un trajet.
+ */
+
+// Forme d'une gare.
 interface Gare {
   id: number; nom: string; ville: string; adresse: string;
   latitude: number; longitude: number;
 }
 
+// Composant Angular = un morceau d'écran (classe TypeScript + gabarit HTML + styles).
 @Component({
   selector: 'app-gestion-gares',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule],
+  // Gabarit inline : filtre, tableau paginé des gares, modale avec un formulaire unique en modification
+  // (editId) ou plusieurs blocs « Gare 1, Gare 2... » en création (rows).
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -203,42 +221,58 @@ interface Gare {
     @media (max-width: 768px) { .data-table.table-mobile-cards td.actions-cell { justify-content: flex-end; gap: 4px; } .data-table.table-mobile-cards td.actions-cell::before { margin-right: auto; } }
   `],
 })
+// OnInit : permet d'avoir ngOnInit(), lancée au chargement de la page.
 export class GestionGaresComponent implements OnInit {
   private api = inject(ApiService);
+  // HttpClient direct (et pas ApiService) : pour appeler Nominatim, qui n'est pas notre serveur.
   private http = inject(HttpClient);
   private fb = inject(FormBuilder);
   private notify = inject(NotificationService);
 
+  // signal() : variable réactive, l'écran se met à jour tout seul quand sa valeur change.
   searchCtrl = this.fb.control('');
   gares = signal<Gare[]>([]);
   showModal = false;
   editId: number | null = null;
   saving = signal(false);
 
+  // FormGroup du mode modification. Validators.required : nom et ville obligatoires.
+  // Le serveur reste celui qui valide vraiment les données.
   form = this.fb.group({
     nom: ['', Validators.required], ville: ['', Validators.required],
     adresse: [''], latitude: [0], longitude: [0],
   });
 
+  // FormArray : liste de formulaires, un par gare à créer.
   rows = this.fb.array([this.createRow()]);
 
   filtered = signal<Gare[]>([]);
 
+  // Pagination locale : 10 gares par page ; computed() recalcule pages et lignes visibles automatiquement.
   readonly pageSize = 10;
   page = signal(1);
   totalPages = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
   currentPage = computed(() => Math.min(this.page(), this.totalPages()));
   pageItems = computed(() => this.filtered().slice((this.currentPage() - 1) * this.pageSize, this.currentPage() * this.pageSize));
 
+  /** Boutons Précédent / Suivant, sans dépasser la première ni la dernière page. */
   goToPage(p: number): void {
     this.page.set(Math.min(Math.max(1, p), this.totalPages()));
   }
 
+  /** Au chargement : charge les gares ; à chaque frappe dans le filtre, retour page 1 et nouveau filtrage. */
   ngOnInit(): void {
     this.loadGares();
     this.searchCtrl.valueChanges.subscribe(() => { this.page.set(1); this.applyFilter(); });
   }
 
+  /**
+   * Fabrique un bloc de formulaire vide pour une nouvelle gare.
+   * Astuce : on « écoute » le nom et la ville. 800 ms après la dernière frappe (debounceTime),
+   * si la ville est remplie et que l'admin n'a pas tapé lui-même les coordonnées (dirty),
+   * on interroge Nominatim et on remplit latitude / longitude tout seuls.
+   * switchMap annule la recherche précédente si l'admin retape entre-temps.
+   */
   private createRow(): FormGroup {
     const row = this.fb.group({
       nom: ['', Validators.required], ville: ['', Validators.required],
@@ -259,6 +293,10 @@ export class GestionGaresComponent implements OnInit {
 
   // Position réelle (OpenStreetMap) : la gare routière si elle se trouve bien dans cette ville, sinon le centre de la ville
   private geocoder(nom: string, ville: string): Observable<{ lat: number; lon: number } | null> {
+    // memeVille : vérifie que le résultat trouvé est bien dans la ville tapée (et pas une homonyme ailleurs).
+    // 1re recherche : la gare routière (type bus_station) au Sénégal (countrycodes: 'sn').
+    // Si rien : 2e recherche, le centre de la ville. Coordonnées arrondies à 6 décimales.
+    // En cas d'erreur réseau : null, et l'admin peut taper les coordonnées à la main.
     const url = 'https://nominatim.openstreetmap.org/search';
     const memeVille = (a: any) => [a?.city, a?.town, a?.village, a?.municipality]
       .some(x => !!x && x.toLowerCase() === ville.toLowerCase());
@@ -272,10 +310,12 @@ export class GestionGaresComponent implements OnInit {
     );
   }
 
+  // Ajoute / retire un bloc de gare dans le formulaire de création multiple.
   addRow(): void { this.rows.push(this.createRow()); }
 
   removeRow(index: number): void { this.rows.removeAt(index); }
 
+  /** GET /api/gares : remplit la liste puis applique le filtre. Erreur → notification. */
   private loadGares(): void {
     this.api.get<Gare[]>('/gares').subscribe({
       next: (d) => { this.gares.set(d || []); this.applyFilter(); },
@@ -283,11 +323,16 @@ export class GestionGaresComponent implements OnInit {
     });
   }
 
+  /** Filtre local (sans serveur) sur la ville ou le nom de la gare. */
   private applyFilter(): void {
     const q = (this.searchCtrl.value || '').toLowerCase();
     this.filtered.set(this.gares().filter(g => g.ville.toLowerCase().includes(q) || g.nom.toLowerCase().includes(q)));
   }
 
+  /**
+   * Ouvre la modale : avec une gare (crayon) → modification, formulaire pré-rempli ;
+   * sans argument (bouton « Ajouter ») → création avec un seul bloc vide.
+   */
   openModal(g?: Gare): void {
     this.editId = g?.id || null;
     if (g) {
@@ -298,8 +343,14 @@ export class GestionGaresComponent implements OnInit {
     this.showModal = true;
   }
 
+  /** Ferme la modale et sort du mode modification. */
   closeModal(): void { this.showModal = false; this.editId = null; }
 
+  /**
+   * Corrige une erreur de saisie fréquente : le Sénégal est vers latitude +14 et longitude -17.
+   * Si on a tapé une latitude négative entre 11 et 18, on la remet positive ;
+   * si on a tapé une longitude positive entre 11 et 18, on la remet négative.
+   */
   private normalizeCoords(val: any): any {
     const copy = { ...val };
     if (typeof copy.latitude === 'number' && copy.latitude < 0 && Math.abs(copy.latitude) >= 11 && Math.abs(copy.latitude) <= 18) {
@@ -311,6 +362,13 @@ export class GestionGaresComponent implements OnInit {
     return copy;
   }
 
+  /**
+   * Bouton « Créer » / « Modifier ».
+   * - Modification : PUT /api/gares/{id} (coordonnées corrigées), puis recharge.
+   *   En cas d'erreur on affiche le détail renvoyé par le serveur.
+   * - Création : si un bloc est incomplet on s'arrête en marquant les champs ;
+   *   sinon un POST /api/gares par gare, on compte réussites et échecs, puis finishBatch().
+   */
   save(): void {
     if (this.editId) {
       if (this.form.invalid) return;
@@ -340,6 +398,7 @@ export class GestionGaresComponent implements OnInit {
     });
   }
 
+  /** Bilan de la création multiple : ferme, recharge, et affiche « 2 gare(s) créée(s) » ou le nombre d'échecs. */
   private finishBatch(total: number, failed: number): void {
     this.saving.set(false);
     this.closeModal();
@@ -352,6 +411,10 @@ export class GestionGaresComponent implements OnInit {
     }
   }
 
+  /**
+   * Bouton poubelle : confirmation, puis DELETE /api/gares/{id}.
+   * Le serveur peut refuser (par exemple si la gare est utilisée par des trajets) : on affiche alors une erreur.
+   */
   deleteGare(id: number): void {
     if (!confirm('Supprimer cette gare ?')) return;
     this.api.delete(`/gares/${id}`).subscribe({

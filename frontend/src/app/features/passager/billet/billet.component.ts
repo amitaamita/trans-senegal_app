@@ -4,6 +4,20 @@ import { ActivatedRoute, RouterModule } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * L'écran « Mon Billet », à l'adresse /passager/billet/:id (ex. /passager/billet/12).
+ * Il affiche le billet électronique : compagnie, trajet, passager, siège, prix, statut,
+ * véhicule, et surtout le QR code que le contrôleur de la compagnie scanne à l'embarquement.
+ * APPELLE LE SERVEUR : GET /api/billets/{id}
+ * DANS LE PARCOURS : juste après le paiement réussi (/passager/paiement/:reservationId).
+ *                    On y revient aussi depuis le tableau de bord ou l'historique.
+ *                    Après : bouton « Suivre mon bus » → /passager/suivi/:trajetId.
+ */
+
+// Forme des données du billet renvoyées par le serveur. Plusieurs champs sont optionnels (?)
+// car le téléphone de la compagnie ou la plaque du véhicule peuvent arriver sous des noms
+// différents ; les méthodes get…() plus bas prennent le premier qui est rempli.
 interface BilletData {
   id: number;
   montant: number;
@@ -68,10 +82,18 @@ interface BilletData {
   };
 }
 
+// Un composant = un morceau d'écran (code + gabarit HTML + styles).
+// « standalone: true » : il déclare lui-même ce qu'il utilise (CommonModule pour *ngIf,
+// RouterModule pour routerLink, DatePipe pour formater les dates).
 @Component({
   selector: 'app-billet',
   standalone: true,
   imports: [CommonModule, RouterModule, DatePipe],
+  // Gabarit inline : trois cas selon l'état → chargement (cadre grisé), billet introuvable,
+  // ou le billet complet. Le QR code arrive du serveur sous forme d'image PNG encodée en
+  // base64 (du texte) : on l'affiche avec <img src="data:image/png;base64,...">.
+  // C'est le serveur qui fabrique ce QR code ; le frontend ne fait que l'afficher.
+  // En bas : bouton « Imprimer » et lien « Suivre mon bus » vers le suivi GPS du trajet.
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -224,13 +246,22 @@ interface BilletData {
   `],
 })
 export class BilletComponent implements OnInit {
+  // inject() récupère les services : ActivatedRoute (pour lire l'adresse de la page),
+  // ApiService (appels au serveur), NotificationService (toasts).
   private route = inject(ActivatedRoute);
   private api = inject(ApiService);
   private notify = inject(NotificationService);
 
+  // signal() = une valeur « surveillée » par Angular : quand on fait billet.set(...),
+  // l'écran se met à jour tout seul. On la lit en l'appelant comme une fonction : billet().
   loading = signal(true);
   billet = signal<BilletData | null>(null);
 
+  // ngOnInit est appelé automatiquement une fois, quand l'écran s'ouvre.
+  // On lit le numéro du billet dans l'adresse (/passager/billet/12 → id = '12'),
+  // puis on envoie GET /api/billets/12. subscribe(...) = on écoute la réponse (Observable).
+  // Réponse reçue : on range le billet dans le signal → l'écran l'affiche.
+  // Erreur (billet inexistant…) : toast « Billet introuvable » et message vide à l'écran.
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
     if (!id) return;
@@ -240,12 +271,15 @@ export class BilletComponent implements OnInit {
     });
   }
 
+  // Téléphone de la compagnie à afficher (lien « tel: » cliquable sur téléphone).
+  // On essaie plusieurs noms de champs possibles et on garde le premier rempli.
   getCompagnieTelephone(): string {
     const b = this.billet();
     if (!b) return '';
     return (b.compagnie?.telephone || b.trajet?.compagnieTelephone || b.trajet?.telephoneCompagnie || b.trajet?.telephone || '').trim();
   }
 
+  // Plaque d'immatriculation du bus (même principe : premier champ rempli trouvé).
   getVehiculeMatricule(): string {
     const b = this.billet();
     if (!b) return '';
@@ -260,18 +294,21 @@ export class BilletComponent implements OnInit {
     ).trim();
   }
 
+  // Type du véhicule (BUS, MINIBUS, CAR).
   getVehiculeType(): string {
     const b = this.billet();
     if (!b) return '';
     return (b.vehicule?.type || b.trajet?.typeVehicule || '').trim();
   }
 
+  // Nombre de places du véhicule, ou null s'il n'est pas connu.
   getVehiculeNbPlaces(): number | null {
     const b = this.billet();
     if (!b) return null;
     return b.vehicule?.nbPlaces ?? b.trajet?.nbPlaces ?? b.trajet?.nbPlacesVehicule ?? null;
   }
 
+  // Traduit le code technique du type en texte lisible (MINIBUS → « Minibus »).
   formatVehiculeType(type: string): string {
     if (!type) return '';
     const map: Record<string, string> = {
@@ -282,8 +319,11 @@ export class BilletComponent implements OnInit {
     return map[type.toUpperCase()] || type;
   }
 
+  // Clic sur « Imprimer » : ouvre la fenêtre d'impression du navigateur.
   print(): void { window.print(); }
 
+  // Couleur du badge selon le statut du billet : VALIDE (vert, pas encore utilisé),
+  // UTILISE (déjà scanné à l'embarquement), ANNULE / EXPIRE (rouge).
   getStatusClass(s: string): string {
     if (s === 'VALIDE') return 'badge-success';
     if (s === 'UTILISE') return 'badge-info';
@@ -292,6 +332,7 @@ export class BilletComponent implements OnInit {
     return 'badge-info';
   }
 
+  // Texte affiché dans le badge de statut (VALIDE → « Validé »…).
   getStatusLabel(s: string): string {
     const map: Record<string, string> = { VALIDE: 'Validé', UTILISE: 'Utilisé', ANNULE: 'Annulé', EXPIRE: 'Expiré' };
     return map[s] || s;

@@ -7,6 +7,25 @@ import { WebsocketService, PositionMessage } from '../../../core/services/websoc
 import { NotificationService } from '../../../core/services/notification.service';
 import L from 'leaflet';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Tableau de bord de l'administrateur, adresse /admin (page d'accueil du rôle ADMINISTRATEUR).
+ * Il affiche : 4 cartes de chiffres (utilisateurs, trajets, réservations, revenus), une mini-carte
+ * des bus en temps réel, un graphique « Trajets par statut » (barres), un graphique en anneau
+ * « Utilisateurs par rôle » et la liste de l'activité récente.
+ * APPELLE LE SERVEUR :
+ *   - GET /api/admin/dashboard  : toutes les statistiques (comptes calculés par le serveur).
+ *   - GET /api/admin/activites  : le journal des dernières actions (inscription, réservation...).
+ *   - GET /api/position/actives : positions des bus EN_COURS.
+ *   - WebSocket /ws, canal STOMP /topic/positions : positions des bus poussées en direct.
+ * DANS LE PARCOURS : c'est le premier écran que voit l'admin après la connexion ;
+ * de là il va vers les utilisateurs, les gares, les compagnies ou la carte des bus.
+ *
+ * Remarque : il n'y a pas de bibliothèque de graphiques ici (pas de Chart.js). Les barres sont
+ * des div dont la largeur est un pourcentage, et l'anneau est un dégradé CSS « conic-gradient ».
+ */
+
+// Forme des statistiques renvoyées par GET /api/admin/dashboard.
 interface AdminDashboard {
   totalUtilisateurs: number;
   totalTrajets: number;
@@ -31,12 +50,14 @@ interface AdminDashboard {
   totalCompagnies?: number;
 }
 
+// Une ligne du journal d'activité (ex. type RESERVATION, « Awa Diop a réservé un billet »).
 interface Activity {
   id: number; type: string; message: string; dateCreation: string;
   utilisateurEmail?: string;
   utilisateurNom?: string;
 }
 
+// Un bus en circulation, avec sa dernière position (même forme que dans la carte des bus).
 interface BusActif {
   trajetId: number;
   trajetCode: string;
@@ -51,10 +72,13 @@ interface BusActif {
   enMouvement: boolean;
 }
 
+// Composant Angular = un morceau d'écran (classe TypeScript + gabarit HTML + styles).
 @Component({
   selector: 'app-dashboard-admin',
   standalone: true,
   imports: [CommonModule, DatePipe, RouterModule],
+  // Gabarit inline : cartes de chiffres, carte Leaflet (#admin-map), barres des trajets
+  // (trajetsParStatut), anneau des rôles (pieChartGradient) et liste des activités.
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -270,14 +294,24 @@ interface BusActif {
     @media (max-width: 640px) { .stats-grid { grid-template-columns: 1fr; } }
   `],
 })
+// OnInit : code lancé au chargement de la page. AfterViewInit : après l'affichage du HTML
+// (nécessaire pour la carte). OnDestroy : nettoyage quand on quitte la page.
 export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy {
   private api = inject(ApiService);
   private ws = inject(WebsocketService);
 
+  // signal() : variable réactive ; quand sa valeur change (.set), l'écran se met à jour tout seul.
+  // stats démarre à zéro le temps que le serveur réponde.
+  // roleData : pourcentage de chaque rôle [admin, compagnie, chauffeur, passager] pour la légende.
   stats = signal<AdminDashboard>({ totalUtilisateurs: 0, totalTrajets: 0, totalReservations: 0, revenus: 0 });
   activities: Activity[] = [];
   roleData = [0, 0, 0, 0];
 
+  /**
+   * Prépare les 3 barres du graphique « Trajets par statut » : Planifiés, En cours, Terminés.
+   * pct = longueur de la barre, calculée par rapport au statut le plus nombreux (qui vaut 100 %).
+   * Ex. 10 planifiés, 5 en cours, 20 terminés → barres de 50 %, 25 % et 100 %.
+   */
   get trajetsParStatut(): { label: string; value: number; pct: number; color: string }[] {
     const s = this.stats();
     const lignes = [
@@ -289,17 +323,29 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
     return lignes.map(l => ({ ...l, pct: Math.round((l.value / max) * 100) }));
   }
 
+  // Compteurs de la mini-carte des bus (total, en mouvement, à l'arrêt).
   buses = signal<BusActif[]>([]);
   busCount = signal(0);
   movingCount = signal(0);
   stoppedCount = signal(0);
 
+  // Carte Leaflet (bibliothèque de carte interactive) et ses marqueurs, indexés par id de trajet.
+  // Deux minuteries : une pour les bus (10 s), une pour les activités (30 s).
   private map: L.Map | null = null;
   private busMarkers: Map<number, L.Marker> = new Map();
   private wsSub: Subscription | null = null;
   private pollInterval: any = null;
   private activitiesInterval: any = null;
 
+  /**
+   * Au chargement de la page :
+   * 1) GET /api/admin/dashboard → remplit les chiffres et calcule les pourcentages par rôle ;
+   *    en cas d'erreur on ne fait rien (les chiffres restent à 0).
+   * 2) charge les activités et les bus ;
+   * 3) ouvre le WebSocket (connexion qui reste ouverte, le serveur y pousse les positions des bus)
+   *    et s'abonne au canal de toutes les positions. subscribe() = « quand une donnée arrive, fais ceci ».
+   * 4) setInterval (répéter une action à intervalle fixe) : bus toutes les 10 s, activités toutes les 30 s.
+   */
   ngOnInit(): void {
     this.api.get<AdminDashboard>('/admin/dashboard').subscribe({
       next: (data) => {
@@ -336,10 +382,17 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
     this.activitiesInterval = setInterval(() => this.loadActivities(), 30000); // Rafraîchir les activités toutes les 30 secondes
   }
 
+  /**
+   * Après l'affichage du HTML : crée la carte avec un petit délai de 200 ms (la div doit exister).
+   */
   ngAfterViewInit(): void {
     setTimeout(() => this.initMap(), 200);
   }
 
+  /**
+   * Crée la carte Leaflet centrée sur le Sénégal avec le fond OpenStreetMap.
+   * Réessaie toutes les 100 ms tant que la div #admin-map n'est pas dans la page.
+   */
   private initMap(): void {
     if (this.map) return;
     if (!document.getElementById('admin-map')) {
@@ -353,6 +406,11 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
     }).addTo(this.map);
   }
 
+  /**
+   * GET /api/position/actives : liste des bus en circulation.
+   * Met à jour la liste, les compteurs et les marqueurs. Les erreurs sont ignorées
+   * (on réessaiera au prochain tour de minuterie).
+   */
   loadBuses(showLoading = true): void {
     this.api.get<BusActif[]>('/position/actives').subscribe({
       next: (data) => {
@@ -365,6 +423,9 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
     });
   }
 
+  /**
+   * GET /api/admin/activites : les dernières actions sur la plateforme, pour la liste « Activité récente ».
+   */
   private loadActivities(): void {
     this.api.get<Activity[]>('/admin/activites').subscribe({
       next: (data) => {
@@ -374,12 +435,17 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
     });
   }
 
+  /** Recalcule les trois compteurs de bus à partir de la liste. */
   private updateBusStats(list: BusActif[]): void {
     this.busCount.set(list.length);
     this.movingCount.set(list.filter(b => b.enMouvement).length);
     this.stoppedCount.set(list.filter(b => !b.enMouvement).length);
   }
 
+  /**
+   * Synchronise les marqueurs avec la liste : retire ceux des bus disparus (trajet terminé),
+   * ajoute/déplace les autres, puis recadre la carte pour voir tous les bus (zoom max 10).
+   */
   private syncMarkers(list: BusActif[]): void {
     if (!this.map) return;
     const currentIds = new Set(list.map(b => b.trajetId));
@@ -403,6 +469,10 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
     }
   }
 
+  /**
+   * Crée ou déplace le marqueur d'un bus : rond bleu s'il roule, orange s'il est arrêté,
+   * avec une bulle (popup) : trajet, compagnie, chauffeur, véhicule, heure de dernière position.
+   */
   private updateOrAddMarker(b: BusActif): void {
     if (!this.map || typeof b.latitude !== 'number' || typeof b.longitude !== 'number') return;
     const existingMarker = this.busMarkers.get(b.trajetId);
@@ -468,6 +538,12 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
     }
   }
 
+  /**
+   * Message temps réel reçu par WebSocket :
+   * - type STOPPED → le bus passe « à l'arrêt » ;
+   * - sinon → nouvelle position : on déplace le bus (ou on l'ajoute s'il vient de démarrer).
+   * Puis on met à jour la liste et les compteurs.
+   */
   private handleLivePosition(pos: any): void {
     if (pos.type === 'STOPPED') {
       const updated = this.buses().map(b => b.trajetId === pos.trajetId ? { ...b, enMouvement: false } : b);
@@ -522,6 +598,7 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
     this.updateBusStats(updated);
   }
 
+  /** Choisit l'icône Material affichée devant chaque activité selon son type. */
   getActivityIcon(type: string): string {
     if (type === 'RESERVATION') return 'confirmation_number';
     if (type === 'INSCRIPTION') return 'person_add';
@@ -533,6 +610,11 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
     return 'event_note';
   }
 
+  /**
+   * Construit le dégradé CSS qui dessine l'anneau « Utilisateurs par rôle ».
+   * Chaque rôle occupe une part proportionnelle : violet = admin, bleu = compagnie,
+   * orange = chauffeur, vert = passager. Si aucun utilisateur : anneau gris.
+   */
   get pieChartGradient(): string {
     const s = this.stats();
     const admin = s.countAdmin || 0;
@@ -554,6 +636,9 @@ export class DashboardAdminComponent implements OnInit, AfterViewInit, OnDestroy
     )`;
   }
 
+  /**
+   * En quittant la page : arrête les deux minuteries, coupe l'abonnement WebSocket et détruit la carte.
+   */
   ngOnDestroy(): void {
     if (this.pollInterval) clearInterval(this.pollInterval);
     // Sans cet arrêt, l'appel continuait après la déconnexion et déconnectait le compte suivant

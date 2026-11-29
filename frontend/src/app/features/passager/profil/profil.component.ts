@@ -6,10 +6,26 @@ import { ThemeService } from '../../../core/services/theme.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { AuthService } from '../../../core/services/auth.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * L'écran « Mon Profil ». Le même composant sert aux 4 rôles : /passager/profil,
+ * /compagnie/profil, /chauffeur/profil et /admin/profil (voir app.routes.ts).
+ * Il affiche une carte d'identité (initiales, nom, rôle, infos propres au rôle), un formulaire
+ * pour modifier nom, prénom, e-mail et téléphone, et le choix du thème clair / sombre.
+ * APPELLE LE SERVEUR : GET /api/auth/me (lire le profil), PUT /api/auth/me (l'enregistrer)
+ * DANS LE PARCOURS : accessible depuis le menu, à tout moment. « Retour » ramène à l'accueil du rôle.
+ */
+
+// Un composant = un morceau d'écran ; « standalone: true » : il déclare lui-même ses imports
+// (ReactiveFormsModule pour le formulaire réactif).
 @Component({
   selector: 'app-profil',
   standalone: true,
   imports: [CommonModule, RouterLink, ReactiveFormsModule],
+  // Gabarit inline : carte de profil (infos « Agrément » pour une compagnie, « Permis » pour
+  // un chauffeur), formulaire relié à form ([formGroup]) qui appelle save() à l'envoi, et
+  // les deux cartes de thème qui appellent setTheme(). Le bouton « Enregistrer » reste grisé
+  // tant que le formulaire est invalide ou que rien n'a été modifié (modifie()).
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -154,13 +170,17 @@ import { AuthService } from '../../../core/services/auth.service';
   `],
 })
 export class ProfilComponent implements OnInit {
+  // inject() récupère les services utilisés par l'écran.
   private fb = inject(FormBuilder);
   private authService = inject(AuthService);
   private themeService = inject(ThemeService);
   private notify = inject(NotificationService);
 
+  // Adresse de l'accueil du rôle (ex. /passager), utilisée par le lien « Retour ».
   homeRoute = this.authService.getRoleRoute();
   currentTheme = signal<string>('clair');
+  // Formulaire réactif (FormGroup) : nom et prénom obligatoires, e-mail obligatoire et valide
+  // (Validators). Le téléphone est facultatif ici.
   form = this.fb.group({
     nom: ['', Validators.required],
     prenom: ['', Validators.required],
@@ -168,6 +188,8 @@ export class ProfilComponent implements OnInit {
     telephone: [''],
   });
 
+  // signal() = valeur surveillée par Angular : quand on la change avec .set(), l'écran se met à jour.
+  // initial garde une copie du formulaire de départ pour savoir si quelque chose a changé.
   user = signal<any>(null);
   role = signal('PASSAGER');
   displayName = signal('');
@@ -176,10 +198,13 @@ export class ProfilComponent implements OnInit {
   saving = signal(false);
   private initial = '';
 
+  // Traduction des rôles techniques en texte lisible.
   private readonly roleLabels: Record<string, string> = {
     ADMINISTRATEUR: 'Administrateur', COMPAGNIE: 'Compagnie', CHAUFFEUR: 'Chauffeur', PASSAGER: 'Passager',
   };
 
+  // Remplit l'écran avec les infos d'un utilisateur : signals, formulaire, nom affiché, initiales.
+  // Pour un chauffeur, nom et prénom sont verrouillés (disable) : c'est sa compagnie qui les gère.
   private applyUser(user: any): void {
     this.user.set(user);
     if (user.role) {
@@ -200,6 +225,10 @@ export class ProfilComponent implements OnInit {
     this.initials.set(name.split(' ').map((w: string) => w[0]).filter(Boolean).join('').substring(0, 2).toUpperCase() || 'TS');
   }
 
+  // ngOnInit est appelé automatiquement une fois, à l'ouverture de l'écran.
+  // 1) Affichage immédiat avec les infos déjà enregistrées dans le localStorage (« ts_user »).
+  // 2) Puis loadProfile() demande au serveur la version complète et à jour.
+  // 3) On récupère le thème actuel pour cocher la bonne carte.
   ngOnInit(): void {
     const raw = localStorage.getItem('ts_user');
     if (raw) {
@@ -209,25 +238,34 @@ export class ProfilComponent implements OnInit {
     this.currentTheme.set(this.themeService.getTheme());
   }
 
+  // Envoie GET /api/auth/me ; à la réception, on remplit l'écran avec la réponse.
   private loadProfile(): void {
     this.authService.getProfile().subscribe({ next: (user) => this.applyUser(user) });
   }
 
+  // Vrai si le formulaire est différent de sa valeur de départ (sert à activer le bouton).
   modifie(): boolean {
     return JSON.stringify(this.form.getRawValue()) !== this.initial;
   }
 
+  // Vrai si le permis du chauffeur a dépassé sa date d'expiration (affiché « (expiré) »).
   permisExpire(): boolean {
     const date = this.user()?.dateExpirationPermis;
     return !!date && new Date(date).getTime() < Date.now();
   }
 
+  // Clic sur une carte de thème : si ce n'est pas déjà le thème actuel, on bascule (ThemeService).
   setTheme(t: string): void {
     if (t === this.currentTheme()) return;
     this.themeService.toggleTheme();
     this.currentTheme.set(this.themeService.getTheme());
   }
 
+  // Clic sur « Enregistrer les modifications ».
+  // Envoie PUT /api/auth/me via authService.updateProfile (qui réenregistre aussi le jeton).
+  // Succès : on recharge le profil et on affiche un toast vert.
+  // Erreur (ex. e-mail déjà utilisé par un autre compte) : toast rouge avec le message du serveur.
+  // Le serveur revérifie tout : l'écran ne fait que guider la saisie.
   save(): void {
     if (this.form.invalid || !this.modifie()) return;
     const v = this.form.getRawValue();

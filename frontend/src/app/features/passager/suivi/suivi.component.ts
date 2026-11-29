@@ -5,6 +5,24 @@ import { ApiService } from '../../../core/services/api.service';
 import { WebsocketService, PositionMessage } from '../../../core/services/websocket.service';
 import L from 'leaflet';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * L'écran « Suivi en temps réel », à l'adresse /passager/suivi/:trajetId (ex. /passager/suivi/7).
+ * Awa voit sur une carte la gare de départ, la gare d'arrivée, la ligne du trajet et l'icône
+ * du bus qui avance au fur et à mesure que le téléphone du chauffeur envoie sa position GPS.
+ * Un bandeau indique l'état : « En attente du signal GPS », « En direct »,
+ * « Dernière position il y a 5 min » (GPS coupé) ou « Trajet terminé ».
+ * Leaflet = bibliothèque JavaScript gratuite pour afficher des cartes interactives ;
+ * les images de la carte (tuiles) viennent d'OpenStreetMap.
+ * WebSocket/STOMP = connexion qui reste ouverte : le serveur POUSSE chaque nouvelle position
+ * sur le canal /topic/positions/{trajetId} sans qu'on la redemande (voir websocket.service.ts).
+ * APPELLE LE SERVEUR : GET /api/trajets/{id}, GET /api/position/trajet/{id} (toutes les 5 s),
+ *                      WebSocket http://localhost:8080/ws, canal /topic/positions/{trajetId}
+ * DANS LE PARCOURS : après le billet (bouton « Suivre mon bus »). « Retour » → /passager.
+ */
+
+// Coordonnées GPS de secours des principales villes : utilisées pour placer une gare sur la
+// carte quand le serveur ne fournit pas de coordonnées valables pour elle.
 const VILLES_SENEGAL_COORDS: Record<string, { latitude: number; longitude: number }> = {
   'dakar': { latitude: 14.6937, longitude: -17.4441 },
   'pikine': { latitude: 14.7645, longitude: -17.3904 },
@@ -26,6 +44,7 @@ const VILLES_SENEGAL_COORDS: Record<string, { latitude: number; longitude: numbe
   'tivaouane': { latitude: 14.9500, longitude: -16.8167 },
 };
 
+// Forme des infos du trajet utilisées par l'écran (villes, gares avec coordonnées, chauffeur…).
 interface TrajetInfo {
   id: number;
   villeDepart: string;
@@ -40,10 +59,14 @@ interface TrajetInfo {
   chauffeur: { nom: string; prenom: string; };
 }
 
+// Un composant = un morceau d'écran ; « standalone: true » : il déclare lui-même ses imports.
 @Component({
   selector: 'app-suivi',
   standalone: true,
   imports: [CommonModule, RouterModule],
+  // Gabarit inline : la carte Leaflet (div id="suivi-map", dessinée par initMap), une carte
+  // d'infos (compagnie, chauffeur, position, dernière mise à jour) et le bandeau d'état
+  // dont la couleur et le texte viennent de etat() et messageEtat().
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -130,10 +153,15 @@ interface TrajetInfo {
   `],
 })
 export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
+  // inject() récupère les services : ActivatedRoute (lire l'adresse), ApiService, WebsocketService.
   private route = inject(ActivatedRoute);
   private api = inject(ApiService);
   private ws = inject(WebsocketService);
 
+  // signal() = valeur surveillée par Angular : quand elle change (.set), l'écran se met à jour.
+  // busPosition = dernière position du bus ; lastGpsTime = heure de cette position ;
+  // trackingStopped = le chauffeur a arrêté son GPS ; tripFinished = trajet terminé ;
+  // notStarted = départ pas encore arrivé ; now = « horloge » rafraîchie toutes les 30 s.
   loading = signal(true);
   trajet = signal<TrajetInfo | null>(null);
   busPosition = signal<PositionMessage | null>(null);
@@ -148,6 +176,9 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
   // Aucune position depuis plus de 2 minutes : on considère que le GPS est coupé
   private static readonly DELAI_GPS_COUPE_MS = 2 * 60_000;
 
+  // computed() = valeur recalculée automatiquement dès qu'un signal utilisé change.
+  // L'état du suivi : 'termine', 'attente' (aucune position reçue), 'perdu' (chauffeur arrêté
+  // ou plus rien depuis 2 minutes) ou 'direct' (position récente).
   etat = computed<'attente' | 'direct' | 'perdu' | 'termine'>(() => {
     if (this.tripFinished()) return 'termine';
     const last = this.lastGpsTime();
@@ -156,6 +187,7 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
     return 'direct';
   });
 
+  // Texte du bandeau selon l'état (avec l'heure de départ prévue si le trajet n'a pas commencé).
   messageEtat = computed(() => {
     switch (this.etat()) {
       case 'termine': return 'Trajet terminé';
@@ -170,12 +202,14 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   });
 
+  // Texte « Dernière mise à jour » : l'heure exacte si en direct, sinon « il y a … ».
   lastUpdate = computed(() => {
     const last = this.lastGpsTime();
     if (last === null) return 'Aucune position GPS reçue';
     return this.etat() === 'direct' ? new Date(last).toLocaleTimeString('fr-FR') : this.depuis();
   });
 
+  // Transforme l'âge de la dernière position en texte lisible : « il y a 5 min », « il y a 1 h 05 »…
   private depuis(): string {
     const last = this.lastGpsTime();
     if (last === null) return '';
@@ -186,10 +220,23 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
     return `le ${new Date(last).toLocaleDateString('fr-FR')} à ${new Date(last).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
   }
 
+  // map = la carte Leaflet ; busMarker = l'icône du bus posée sur la carte.
   private map: L.Map | null = null;
   private busMarker: L.Marker | null = null;
   private trajetId = 0;
 
+  // ngOnInit est appelé automatiquement une fois, à l'ouverture de l'écran.
+  // 1) On lit le numéro du trajet dans l'adresse et on ouvre la connexion WebSocket (ws.connect).
+  // 2) GET /api/trajets/{id} (subscribe = on écoute la réponse) : on prépare les infos,
+  //    on calcule si le trajet est terminé (statut TERMINE ou durée estimée écoulée)
+  //    ou pas encore commencé, puis on dessine la carte (initMap) et on lance l'horloge.
+  //    On lit aussi la dernière position connue, puis toutes les 5 secondes tant que le trajet
+  //    n'est pas fini (filet de sécurité si un message WebSocket est manqué).
+  // 3) Abonnement au canal WebSocket /topic/positions/{trajetId} :
+  //    - message STOPPED = message de fin de trajet, envoyé par le serveur quand le chauffeur
+  //      passe son trajet à TERMINE : le suivi s'arrête, le bus reste affiché
+  //      à sa dernière position et le bandeau passe à « Dernière position… » ;
+  //    - sinon c'est une nouvelle position : on déplace le bus (setBusPosition).
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('trajetId');
     if (!id) return;
@@ -237,10 +284,14 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  // Méthode prévue par Angular après l'affichage ; vide ici (la carte est créée dans initMap).
   ngAfterViewInit(): void { }
 
   private pollId: any = null;
 
+  // Demande au serveur les positions enregistrées du trajet (GET /api/position/trajet/{id})
+  // et affiche la plus récente (la première de la liste). Ne fait rien si le trajet est fini,
+  // sauf si force = true (une seule lecture au chargement pour montrer la dernière position).
   private fetchLatestPosition(force = false): void {
     if (!force && this.tripFinished()) return;
     this.api.get<PositionMessage[]>(`/position/trajet/${this.trajetId}`).subscribe({
@@ -250,6 +301,10 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  // Reçoit une position (WebSocket ou lecture régulière) et met à jour l'écran.
+  // Corrige les coordonnées dont le signe est inversé (au Sénégal la latitude est positive
+  // et la longitude négative), ignore une position identique ou plus ancienne que la dernière,
+  // puis met à jour les signals et déplace l'icône du bus.
   private setBusPosition(position: PositionMessage): void {
     if (typeof position.latitude !== 'number' || typeof position.longitude !== 'number') return;
     const data = this.trajet();
@@ -280,6 +335,8 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
 
+  // Trouve les coordonnées d'une gare : celles envoyées par le serveur si elles sont bien au
+  // Sénégal, sinon celles de la ville dans VILLES_SENEGAL_COORDS, sinon une valeur par défaut.
   private resolveCoordinates(
     ville?: string,
     gare?: { latitude?: number; longitude?: number } | null,
@@ -305,6 +362,11 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
     return fallback;
   }
 
+  // Dessine la carte Leaflet (appelée une fois, quand le trajet est chargé).
+  // Si la zone de la carte n'est pas encore dans la page, on réessaie 100 ms plus tard.
+  // L.map crée la carte, L.tileLayer ajoute le fond OpenStreetMap, L.polyline trace la ligne
+  // pointillée entre les deux gares, L.marker pose les marqueurs des gares avec leur nom.
+  // Pas d'icône de bus tant qu'aucune vraie position GPS n'est reçue.
   private initMap(data: TrajetInfo): void {
     if (this.map) return;
     if (!document.getElementById('suivi-map')) { setTimeout(() => this.initMap(data), 100); return; }
@@ -360,6 +422,7 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
   // Cadrage sur les deux gares, avec des marges pour que le bandeau (en haut)
   // et, sur mobile, la carte d'infos (en bas) ne cachent pas les gares
   private cadrer(): void {
+    // Les lignes ci-dessous calculent les marges puis fitBounds zoome la carte pour tout montrer.
     if (!this.map || !this.routeBounds) return;
     const carteInfos = document.querySelector('.bus-info-card') as HTMLElement | null;
     const bandeau = document.querySelector('.status-banner') as HTMLElement | null;
@@ -373,6 +436,7 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
     this.map.fitBounds(bounds, { paddingTopLeft: [60, margeHaut], paddingBottomRight: [60, margeBas], animate: false });
   }
 
+  // Pose l'icône du bus à la première position, puis la déplace (setLatLng) aux suivantes.
   private updateBusMarker(lat: number, lng: number, recentrer = false): void {
     if (!this.map || !this.busIcon) return;
     if (!this.busMarker) {
@@ -384,6 +448,8 @@ export class SuiviComponent implements OnInit, AfterViewInit, OnDestroy {
     if (recentrer && !this.carteManipulee) this.cadrer();
   }
 
+  // Appelée automatiquement quand on quitte l'écran : on arrête les minuteries (lecture toutes
+  // les 5 s, horloge), l'observation de taille, et on supprime la carte pour libérer la mémoire.
   ngOnDestroy(): void {
     if (this.pollId) clearInterval(this.pollId);
     if (this.clockId) clearInterval(this.clockId);

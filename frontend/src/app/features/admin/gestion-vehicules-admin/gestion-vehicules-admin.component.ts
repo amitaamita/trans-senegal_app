@@ -10,16 +10,35 @@ import {
   getRecommendedSpecs
 } from '../../../core/constants/vehicule-data';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Écran « Tous les véhicules » côté administrateur : parc global des véhicules du réseau,
+ * avec recherche, ajout, modification et suppression.
+ * ATTENTION : ce composant n'a PAS d'adresse dans app.routes.ts et n'est inclus dans aucun autre écran.
+ * Il existe dans le code mais n'est pas accessible aujourd'hui (les compagnies gèrent leurs
+ * véhicules dans /compagnie/vehicules).
+ * APPELLE LE SERVEUR : GET /api/vehicules, POST /api/vehicules, PUT /api/vehicules/{id}, DELETE /api/vehicules/{id}.
+ * DANS LE PARCOURS : il permettrait à l'admin de corriger un véhicule (ex. le bus DK-1234-A,
+ * Mercedes Sprinter, 19 places). Le serveur refait toutes les vérifications.
+ *
+ * Les listes de marques / modèles et les suggestions de places viennent du fichier
+ * core/constants/vehicule-data.ts (MARQUES_VEHICULES, getRecommendedSpecs...).
+ */
+
+// Forme d'un véhicule renvoyé par le serveur.
 interface Vehicule {
   id: number; immatriculation: string; marque: string; modele: string;
   nbPlaces: number; type: string; annee: number;
   compagnie?: { id: number; nom: string; };
 }
 
+// Composant Angular = un morceau d'écran (classe TypeScript + gabarit HTML + styles).
 @Component({
   selector: 'app-gestion-vehicules-admin',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule],
+  // Gabarit inline : recherche, tableau des véhicules (badge de type), et modale avec le formulaire
+  // (immatriculation, marque, modèle — ou « Autre » avec saisie libre —, nombre de places, type, année).
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -202,19 +221,25 @@ interface Vehicule {
     @media (max-width: 768px) { .page-header { flex-direction: column; align-items: flex-start; gap: 16px; } .form-row { grid-template-columns: 1fr; } }
   `],
 })
+// OnInit : permet d'avoir ngOnInit(), lancée au chargement de la page.
 export class GestionVehiculesAdminComponent implements OnInit {
   private api = inject(ApiService);
   private fb = inject(FormBuilder);
   private notify = inject(NotificationService);
 
+  // Liste des marques connues et de leurs modèles, pour les listes déroulantes.
   marquesList = MARQUES_VEHICULES;
 
+  // signal() : variable réactive, l'écran se met à jour tout seul quand sa valeur change.
   searchCtrl = this.fb.control('');
   vehicules = signal<Vehicule[]>([]);
   showModal = false;
   editId: number | null = null;
   saving = signal(false);
 
+  // FormGroup : le formulaire. marqueSelect / modeleSelect = choix dans la liste ;
+  // marqueCustom / modeleCustom = texte libre quand on choisit « AUTRE ».
+  // Validators : immatriculation, marque, modèle, type obligatoires ; au moins 1 place.
   form = this.fb.group({
     immatriculation: ['', Validators.required],
     marqueSelect: ['', Validators.required],
@@ -226,13 +251,16 @@ export class GestionVehiculesAdminComponent implements OnInit {
     annee: [new Date().getFullYear()],
   });
 
+  // Liste affichée après la recherche.
   filtered = signal<Vehicule[]>([]);
 
+  /** Au chargement : charge les véhicules et refiltre à chaque frappe dans la recherche (subscribe = « à chaque valeur, fais ceci »). */
   ngOnInit(): void {
     this.loadVehicules();
     this.searchCtrl.valueChanges.subscribe(() => this.applyFilter());
   }
 
+  /** GET /api/vehicules : remplit la liste puis applique le filtre. Erreur → notification. */
   private loadVehicules(): void {
     this.api.get<Vehicule[]>('/vehicules').subscribe({
       next: (d) => { this.vehicules.set(d || []); this.applyFilter(); },
@@ -240,6 +268,7 @@ export class GestionVehiculesAdminComponent implements OnInit {
     });
   }
 
+  /** Recherche locale sur l'immatriculation, la marque ou le modèle. */
   private applyFilter(): void {
     const q = (this.searchCtrl.value || '').toLowerCase();
     this.filtered.set(this.vehicules().filter(v =>
@@ -249,12 +278,19 @@ export class GestionVehiculesAdminComponent implements OnInit {
     ));
   }
 
+  /** Renvoie les modèles connus d'une marque (liste vide pour « AUTRE » ou une marque inconnue). */
   getModelesForMarque(marqueNom?: string | null): string[] {
     if (!marqueNom || marqueNom === 'AUTRE') return [];
     const found = this.marquesList.find(m => m.nom === marqueNom);
     return found ? found.modeles : [];
   }
 
+  /**
+   * Quand on change de marque dans la liste :
+   * - « AUTRE » → on vide les champs libres et on met le modèle sur « AUTRE » ;
+   * - sinon → si le modèle actuel n'appartient pas à cette marque, on prend son premier modèle,
+   *   puis on propose automatiquement le nombre de places et le type (suggestSpecs).
+   */
   onMarqueChange(): void {
     const marque = this.form.get('marqueSelect')?.value;
     if (marque === 'AUTRE') {
@@ -278,6 +314,7 @@ export class GestionVehiculesAdminComponent implements OnInit {
     }
   }
 
+  /** Quand on change de modèle : si c'est un modèle connu, on propose places et type adaptés. */
   onModeleChange(): void {
     const marque = this.form.get('marqueSelect')?.value;
     const modele = this.form.get('modeleSelect')?.value;
@@ -289,6 +326,10 @@ export class GestionVehiculesAdminComponent implements OnInit {
     }
   }
 
+  /**
+   * Remplit nombre de places et type à partir d'une table de suggestions
+   * (ex. un minibus 19 places, un grand car 55 places). L'admin peut toujours corriger.
+   */
   private suggestSpecs(marque: string, modele: string): void {
     const specs = getRecommendedSpecs(marque, modele);
     if (specs) {
@@ -299,6 +340,12 @@ export class GestionVehiculesAdminComponent implements OnInit {
     }
   }
 
+  /**
+   * Ouvre la modale.
+   * - Modification (crayon) : on essaie de retrouver la marque et le modèle du véhicule dans la liste connue ;
+   *   s'ils n'y sont pas, on passe sur « AUTRE » et on met le texte dans les champs libres.
+   * - Création : formulaire vide, 19 places, type MINIBUS, année en cours.
+   */
   openModal(v?: Vehicule): void {
     this.editId = v?.id || null;
     const anneeCourante = new Date().getFullYear();
@@ -351,11 +398,17 @@ export class GestionVehiculesAdminComponent implements OnInit {
     this.showModal = true;
   }
 
+  /** Ferme la modale et sort du mode modification. */
   closeModal(): void {
     this.showModal = false;
     this.editId = null;
   }
 
+  /**
+   * Vérification faite côté navigateur avant l'envoi : immatriculation, marque et modèle
+   * (choisis ou tapés si « AUTRE »), au moins 1 place et un type. Ce n'est qu'un guide :
+   * le serveur décide en dernier (ex. immatriculation déjà utilisée).
+   */
   isFormValid(): boolean {
     const immat = (this.form.get('immatriculation')?.value || '').trim();
     if (!immat) return false;
@@ -385,6 +438,15 @@ export class GestionVehiculesAdminComponent implements OnInit {
     return true;
   }
 
+  /**
+   * Bouton « Enregistrer ».
+   * 1) si le formulaire est incomplet : champs marqués en rouge, on s'arrête ;
+   * 2) on construit les données à envoyer : marque et modèle pris dans la liste ou dans les champs libres,
+   *    immatriculation en majuscules (ex. « dk-1234-a » → « DK-1234-A ») ;
+   * 3) PUT /api/vehicules/{id} si on modifie, sinon POST /api/vehicules ;
+   * 4) succès : ferme, recharge, message. Erreur : on affiche le message renvoyé par le serveur.
+   * Remarque : closeModal() remet editId à null avant le message, donc il affiche toujours « Véhicule créé ».
+   */
   save(): void {
     if (!this.isFormValid()) {
       this.form.markAllAsTouched();
@@ -428,6 +490,7 @@ export class GestionVehiculesAdminComponent implements OnInit {
     });
   }
 
+  /** Bouton poubelle : confirmation, puis DELETE /api/vehicules/{id} et rechargement. */
   deleteVehicule(id: number): void {
     if (!confirm('Supprimer ce véhicule ?')) return;
     this.api.delete(`/vehicules/${id}`).subscribe({
@@ -436,6 +499,7 @@ export class GestionVehiculesAdminComponent implements OnInit {
     });
   }
 
+  /** Couleur du badge selon le type : BUS = bleu, MINIBUS = orange, autre (CAR) = vert. */
   getTypeClass(t: string): string {
     if (t === 'BUS') return 'badge-info';
     if (t === 'MINIBUS') return 'badge-warning';

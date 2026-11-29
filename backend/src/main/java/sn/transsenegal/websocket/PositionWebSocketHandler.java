@@ -17,6 +17,17 @@ import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.stereotype.Component;
 import sn.transsenegal.security.JwtUtils;
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * C'est le "vigile" du canal temps réel : il intercepte chaque message STOMP envoyé
+ * par un navigateur, AVANT qu'il soit traité (méthode preSend).
+ *  - CONNECT (ouverture) : un jeton JWT valide est obligatoire ;
+ *  - SUBSCRIBE (abonnement) : autorisé seulement sur /topic/positions/{numéro de trajet} ;
+ *  - SEND (publication) : toujours refusé. Un client ne peut donc pas envoyer une
+ *    fausse position de bus ; les positions passent uniquement par l'API REST,
+ *    réservée au rôle CHAUFFEUR.
+ * QUI L'UTILISE : PositionWebSocketConfig l'enregistre sur le canal entrant.
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -32,6 +43,7 @@ public class PositionWebSocketHandler implements ChannelInterceptor {
             return message;
         }
 
+        // On regarde le type de message STOMP. Lever AccessDeniedException = refuser le message.
         switch (accessor.getCommand()) {
             case CONNECT -> authenticate(accessor);
             case SUBSCRIBE -> authorizeSubscription(accessor);
@@ -45,6 +57,9 @@ public class PositionWebSocketHandler implements ChannelInterceptor {
         return message;
     }
 
+    // À l'ouverture : même principe que JwtAuthenticationFilter pour le HTTP.
+    // Le client met "Authorization: Bearer <jeton>" dans les en-têtes STOMP ;
+    // on vérifie le jeton puis on attache l'utilisateur à la session WebSocket (setUser).
     private void authenticate(StompHeaderAccessor accessor) {
         String authorization = accessor.getFirstNativeHeader("Authorization");
         if (authorization == null || !authorization.startsWith("Bearer ")) {
@@ -68,6 +83,9 @@ public class PositionWebSocketHandler implements ChannelInterceptor {
         }
     }
 
+    // À l'abonnement : il faut être authentifié, et la destination doit avoir exactement
+    // la forme /topic/positions/ suivi d'un nombre (\d+ = un ou plusieurs chiffres),
+    // ex. /topic/positions/3. Tout autre sujet est refusé.
     private void authorizeSubscription(StompHeaderAccessor accessor) {
         if (!(accessor.getUser() instanceof Authentication authentication) || !authentication.isAuthenticated()) {
             throw new AccessDeniedException("Une authentification est requise pour s'abonner au suivi GPS.");
@@ -79,6 +97,7 @@ public class PositionWebSocketHandler implements ChannelInterceptor {
         }
     }
 
+    // Appelé après l'envoi : sert seulement à écrire une trace dans les logs (mode debug).
     @Override
     public void postSend(Message<?> message, MessageChannel channel, boolean sent) {
         if (sent) {

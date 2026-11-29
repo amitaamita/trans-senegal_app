@@ -4,17 +4,42 @@ import { Router, RouterModule } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+// Forme d'un trajet tel que renvoyé par le serveur (seulement les champs utilisés ici).
+// statut : PLANIFIE (pas encore parti), EN_COURS (bus en route), TERMINE (arrivé).
 interface Trajet {
   id: number; villeDepart: string; villeArrivee: string;
   dateDepart: string; heureDepart: string; statut: string;
 }
 
+// Les deux chiffres affichés en haut du tableau de bord.
 interface ChauffeurStats { completedTrips: number; assignedTrips: number; }
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Tableau de bord du CHAUFFEUR, adresse /chauffeur (page d'accueil après connexion d'un chauffeur).
+ * Il affiche : « Bonjour, Moussa ! », le nombre de trajets assignés et terminés, la carte du
+ * trajet en cours (s'il y en a un) et la liste de tous ses trajets avec les boutons
+ * Démarrer / Arrêter / GPS.
+ * APPELLE LE SERVEUR :
+ *   - GET /api/chauffeur/mes-trajets           : les trajets affectés au chauffeur connecté
+ *   - PUT /api/chauffeur/trajets/{id}/statut   : { statut: 'EN_COURS' } (Démarrer)
+ *                                                ou { statut: 'TERMINE' } (Arrêter)
+ * DANS LE PARCOURS : la compagnie a créé un trajet (ex. Dakar -> Saint-Louis) et l'a affecté à ce
+ * chauffeur ; le jour du départ, le chauffeur clique « Démarrer », puis suit le GPS, puis « Arrêter ».
+ * Le serveur vérifie que le trajet appartient bien à ce chauffeur ; à la fin (TERMINE) il passe les
+ * billets non utilisés en EXPIRE, rend le chauffeur disponible et arrête le suivi sur les cartes.
+ *
+ * Vocabulaire : un composant = une classe TypeScript + son gabarit HTML + son style ;
+ * Router = le service Angular qui change de page (router.navigate([...])).
+ */
 @Component({
   selector: 'app-dashboard-chauffeur',
   standalone: true,
   imports: [CommonModule, RouterModule, DatePipe],
+  // Gabarit HTML inline. *ngIf affiche un bloc seulement si la condition est vraie,
+  // *ngFor répète une carte par trajet. Boutons : « Démarrer » (si PLANIFIE) -> demarrerSimulation(),
+  // « Arrêter » (si EN_COURS) -> arreterSimulation(), lien « GPS » -> /chauffeur/gps/{id}.
+  // | date:'d MMM yyyy' est un « pipe » qui met la date en forme (ex. 5 déc. 2026).
   template: `
     <div class="page-container">
       <div class="welcome-section stagger-1 animate-fade-in-up" style="opacity:0">
@@ -177,17 +202,29 @@ interface ChauffeurStats { completedTrips: number; assignedTrips: number; }
     @media (max-width: 640px) { .stats-grid { grid-template-columns: 1fr; } .trajets-grid { grid-template-columns: 1fr; } }
   `],
 })
+// La classe du composant. OnInit : Angular appelle ngOnInit() à l'ouverture de l'écran.
+// inject(...) récupère les services : ApiService (requêtes HTTP), NotificationService
+// (petits messages vert/rouge à l'écran), Router (changer de page).
 export class DashboardChauffeurComponent implements OnInit {
   private api = inject(ApiService);
   private notify = inject(NotificationService);
   private router = inject(Router);
 
+  // signal(valeur) : une « boîte » réactive ; on lit avec trajets(), on change avec .set(...)
+  // et l'écran se met à jour tout seul. currentTrajet = le trajet EN_COURS (ou null).
   loading = signal(true);
   chauffeurName = signal('Chauffeur');
   stats = signal<ChauffeurStats>({ completedTrips: 0, assignedTrips: 0 });
   trajets = signal<Trajet[]>([]);
   currentTrajet = signal<Trajet | null>(null);
 
+  /**
+   * Appelée à l'ouverture de l'écran (et rappelée après « Arrêter » pour rafraîchir).
+   * Lit le prénom dans localStorage (ts_user, enregistré à la connexion).
+   * Puis GET /api/chauffeur/mes-trajets : la réponse est un Observable, on la reçoit avec
+   * subscribe(). On garde la liste, on repère le trajet EN_COURS et on calcule les stats
+   * (nombre total, nombre TERMINE). En cas d'erreur : message « Erreur de chargement ».
+   */
   ngOnInit(): void {
     const raw = localStorage.getItem('ts_user');
     if (raw) { try { const u = JSON.parse(raw); this.chauffeurName.set(u.prenom || 'Chauffeur'); } catch {} }
@@ -206,6 +243,14 @@ export class DashboardChauffeurComponent implements OnInit {
     });
   }
 
+  /**
+   * Clic sur « Démarrer » d'un trajet PLANIFIE.
+   * PUT /api/chauffeur/trajets/{id}/statut avec { statut: 'EN_COURS' }.
+   * Si le serveur accepte, on ouvre l'écran GPS (/chauffeur/gps/{id}) ; à partir de là le
+   * serveur accepte les positions pour ce trajet. En cas de refus : message « Erreur ».
+   * Remarque : l'envoi automatique ne repart tout seul sur l'écran GPS que s'il avait déjà été
+   * activé pour ce trajet ; sinon le chauffeur active l'interrupteur « Envoi automatique ».
+   */
   demarrerSimulation(id: number): void {
     this.api.put(`/chauffeur/trajets/${id}/statut`, { statut: 'EN_COURS' }).subscribe({
       next: () => { this.notify.success('Trajet démarré, envoi GPS automatique'); this.router.navigate(['/chauffeur/gps', id]); },
@@ -213,6 +258,11 @@ export class DashboardChauffeurComponent implements OnInit {
     });
   }
 
+  /**
+   * Clic sur « Arrêter » d'un trajet EN_COURS.
+   * PUT /api/chauffeur/trajets/{id}/statut avec { statut: 'TERMINE' }.
+   * Si OK : message « Simulation arrêtée » et rechargement de la liste (ngOnInit()).
+   */
   arreterSimulation(id: number): void {
     this.api.put(`/chauffeur/trajets/${id}/statut`, { statut: 'TERMINE' }).subscribe({
       next: () => { this.notify.success('Simulation arrêtée'); this.ngOnInit(); },
@@ -230,12 +280,14 @@ export class DashboardChauffeurComponent implements OnInit {
     return (heure || '').slice(0, 5);
   }
 
+  // Choisit la couleur du badge selon le statut (vert = en cours, bleu = planifié, gris = terminé).
   getStatutClass(s: string): string {
     if (s === 'EN_COURS') return 'badge-success';
     if (s === 'PLANIFIE') return 'badge-info';
     return 'badge-secondary';
   }
 
+  // Traduit le code du statut en texte lisible (PLANIFIE -> « Planifié »...).
   getStatutLabel(s: string): string {
     const m: Record<string, string> = { PLANIFIE: 'Planifié', EN_COURS: 'En cours', TERMINE: 'Terminé' };
     return m[s] || s;

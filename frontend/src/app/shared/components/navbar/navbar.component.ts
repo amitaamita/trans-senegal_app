@@ -4,10 +4,32 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { AuthService } from '../../../core/services/auth.service';
 import { ThemeService } from '../../../core/services/theme.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Barre de menu du haut, commune aux 4 espaces : /passager, /compagnie, /chauffeur, /admin.
+ * Dans app.routes.ts, chaque espace charge ce composant comme « parent » : la barre reste en haut
+ * et la page demandée (ex. /compagnie/trajets) s'affiche dedans, à l'endroit du <router-outlet>.
+ * Les liens changent selon le rôle de la personne connectée (PASSAGER, COMPAGNIE, CHAUFFEUR,
+ * ADMINISTRATEUR). Elle contient aussi le bouton mode clair/sombre, le menu « Mon Profil /
+ * Déconnexion » et, sur téléphone, un tiroir latéral (menu hamburger).
+ * APPELLE LE SERVEUR : aucune adresse d'API. Le rôle et le nom viennent du localStorage
+ * (enregistrés à la connexion) via AuthService.
+ * DANS LE PARCOURS : visible sur toutes les pages après la connexion.
+ * Attention : cacher un lien ne protège rien. Ce sont les gardes de route (roleGuard) et
+ * surtout le serveur qui empêchent un passager d'ouvrir les pages ou l'API de l'admin.
+ *
+ * Vocabulaire : un composant = une classe TypeScript + son gabarit HTML + son style ;
+ * Router = le service Angular qui change de page (router.navigate([...])).
+ */
 @Component({
   selector: 'app-navbar',
   standalone: true,
   imports: [CommonModule, RouterLink, RouterLinkActive, RouterOutlet],
+  // Gabarit HTML inline. Le bloc <ng-template #navLinks> contient les liens de chaque rôle
+  // (*ngIf="role === 'COMPAGNIE'" ...) ; il est réutilisé deux fois avec *ngTemplateOutlet :
+  // dans la barre (ordinateur) et dans le tiroir (téléphone). routerLink="trajets" est relatif :
+  // dans l'espace compagnie il mène à /compagnie/trajets. routerLinkActive colore le lien actif.
+  // <router-outlet> = l'endroit où Angular affiche la page enfant.
   template: `
     <nav class="navbar" [class.scrolled]="scrolled">
       <div class="navbar-inner">
@@ -262,26 +284,34 @@ import { ThemeService } from '../../../core/services/theme.service';
     }
   `]
 })
+// La classe de la barre. Les services sont reçus par le constructeur : AuthService (rôle, nom,
+// déconnexion), ThemeService (mode clair/sombre), Router (changer de page).
 export class NavbarComponent {
+  // role : lu une fois à la création (ex. 'COMPAGNIE'). scrolled : la page a défilé de plus de
+  // 20 px (la barre change d'aspect). menuOpen : menu utilisateur ouvert. mobileMenuOpen : tiroir ouvert.
   role = this.authService.getRole() || '';
   isDark = this.themeService.isDark();
   scrolled = false;
   menuOpen = false;
   mobileMenuOpen = false;
 
+  // Le constructeur écoute le défilement de la page pour mettre à jour « scrolled ».
   constructor(private authService: AuthService, private themeService: ThemeService, private router: Router) {
     window.addEventListener('scroll', () => { this.scrolled = window.scrollY > 20; });
   }
 
+  // Clic sur le bouton hamburger (téléphone) : ouvre ou ferme le tiroir et ferme le menu utilisateur.
   toggleMobileMenu(): void {
     this.mobileMenuOpen = !this.mobileMenuOpen;
     this.menuOpen = false;
   }
 
+  // Ferme le tiroir (clic sur le fond gris, sur un lien, ou touche Échap).
   closeMobileMenu(): void {
     this.mobileMenuOpen = false;
   }
 
+  // @HostListener : Angular appelle cette méthode quand on appuie sur Échap dans la page.
   @HostListener('document:keydown.escape')
   onEscape(): void {
     this.closeMobileMenu();
@@ -293,6 +323,8 @@ export class NavbarComponent {
     if (window.innerWidth > 820) this.closeMobileMenu();
   }
 
+  // Nom affiché en haut à droite : le nom de la compagnie pour une COMPAGNIE,
+  // sinon « prénom nom » (ex. « Moussa Ndiaye »), sinon l'email.
   get displayName(): string {
     const info = this.authService.getUserInfo();
     if (this.role === 'COMPAGNIE') {
@@ -302,21 +334,27 @@ export class NavbarComponent {
     return name || info?.email || 'Utilisateur';
   }
 
+  // Initiales dans le rond de l'avatar (ex. « Moussa Ndiaye » -> « MN »), « TS » par défaut.
   get initials(): string {
     const name = this.displayName;
     return name.split(' ').map(w => w[0]).filter(Boolean).join('').substring(0, 2).toUpperCase() || 'TS';
   }
 
+  // Clic sur l'icône soleil/lune : bascule entre mode clair et mode sombre (ThemeService).
   toggleTheme(): void {
     this.themeService.toggleTheme();
     this.isDark = !this.isDark;
   }
 
+  // Clic sur « Mon Profil » : ferme les menus et va vers la page profil de l'espace
+  // (ex. /chauffeur/profil ou /compagnie/profil).
   goProfile(): void {
     this.menuOpen = false;
     this.mobileMenuOpen = false;
     this.router.navigate([this.authService.getRoleRoute(), 'profil']);
   }
 
+  // Clic sur « Déconnexion » : AuthService efface le jeton et l'utilisateur du localStorage
+  // puis renvoie vers /login.
   logout(): void { this.authService.logout(); }
 }

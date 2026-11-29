@@ -29,11 +29,24 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * C'est le cœur de la réservation. Ce service crée la réservation PROVISOIRE quand le passager
+ * choisit un siège, la bloque 10 minutes le temps de payer, l'annule si le passager abandonne,
+ * et la fait expirer automatiquement si personne ne paie.
+ * Il fournit aussi l'historique et le détail des réservations du passager.
+ * QUI L'APPELLE : ReservationController (/api/reservations), depuis les écrans Angular de
+ *   réservation, de paiement et d'historique ; ReservationAdminController pour le nettoyage
+ *   des réservations impayées ; et une tâche automatique qui tourne toutes les 30 secondes.
+ * DANS LE PARCOURS : après la recherche de trajet, au moment où le passager clique sur un siège,
+ *   jusqu'au paiement (fait ensuite par PaiementService).
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReservationService {
 
+    // RG38 : une réservation provisoire bloque la place pendant 10 minutes.
     private static final Duration DUREE_RESERVATION_PROVISOIRE = Duration.ofMinutes(10);
 
     private final ReservationRepository reservationRepository;
@@ -44,38 +57,70 @@ public class ReservationService {
     private final TransactionRepository transactionRepository;
     private final ActiviteService activiteService;
 
+    /**
+     * Crée une réservation provisoire (EN_ATTENTE) pour un siège d'un trajet.
+     * Reçoit : le trajet et la place choisis (ReservationDTO) et l'id du passager connecté.
+     * Renvoie : la réservation créée (avec son code, ex. "RES-482913", et sa date d'expiration).
+     * Étapes :
+     *  1. retrouver le passager et le trajet ;
+     *  2. RG35 : le trajet doit être PLANIFIE et pas déjà passé ;
+     *  3. retrouver la place en la verrouillant ;
+     *  4. RG36 : la place doit appartenir au véhicule du trajet ;
+     *  5. RG37 : la place ne doit être ni payée ni en cours de paiement par quelqu'un d'autre ;
+     *  6. bloquer la place et créer la réservation EN_ATTENTE pour 10 minutes (RG38),
+     *     au prix actuel du trajet (RG42).
+     * @Transactional : tout est fait en un seul bloc ; en cas d'erreur, rien n'est enregistré.
+     */
     @Transactional
     public Reservation creer(ReservationDTO dto, Long passagerId) {
+        // Étape 1 : sinon « Passager non trouvé avec l'ID: ... » ou « Trajet non trouvé avec l'ID: ... ».
         Passager passager = passagerRepository.findById(passagerId)
                 .orElseThrow(() -> new RuntimeException("Passager non trouvé avec l'ID: " + passagerId));
 
         Trajet trajet = trajetRepository.findById(dto.getTrajetId())
                 .orElseThrow(() -> new RuntimeException("Trajet non trouvé avec l'ID: " + dto.getTrajetId()));
 
+        // Étape 2 : RG35 - trajet EN_COURS ou TERMINE → « Ce trajet n'est plus disponible à la réservation ».
         if (trajet.getStatut() != StatutTrajet.PLANIFIE) {
             throw new RuntimeException("Ce trajet n'est plus disponible à la réservation");
         }
 
+        // Date de départ dépassée → « Ce trajet est déjà passé ».
         if (trajet.getDateDepart().isBefore(LocalDateTime.now())) {
             throw new RuntimeException("Ce trajet est déjà passé");
         }
 
+        // Étape 3 : findByIdForUpdate pose un « verrou » sur la ligne de la place en base.
+        // Si deux passagers cliquent en même temps sur le siège 12 du Dakar → Saint-Louis, le second
+        // attend que le premier ait fini, puis voit que la place est prise. Sans ce verrou, les deux
+        // pourraient réserver le même siège.
         Place place = placeRepository.findByIdForUpdate(dto.getPlaceId())
                 .orElseThrow(() -> new RuntimeException("Place non trouvée avec l'ID: " + dto.getPlaceId()));
 
+        // Étape 4 : RG36 - on empêche de réserver un siège d'un autre bus (ex. en modifiant l'id envoyé)
+        // → « Cette place n'appartient pas au véhicule de ce trajet ».
         if (!place.getVehicule().getId().equals(trajet.getVehicule().getId())) {
             throw new RuntimeException("Cette place n'appartient pas au véhicule de ce trajet");
         }
 
+        // Étape 5 : RG37 - la place est prise s'il existe, pour CE trajet, une réservation CONFIRMEE
+        // (payée) ou EN_ATTENTE pas encore expirée (en cours de paiement).
+        // Dans ce cas : « Cette place n'est plus disponible ».
         LocalDateTime maintenant = LocalDateTime.now();
         if (reservationRepository.existsActiveForSeat(trajet.getId(), place.getId(),
             StatutReservation.CONFIRMEE, StatutReservation.EN_ATTENTE, maintenant)) {
             throw new RuntimeException("Cette place n'est plus disponible");
         }
 
+        // Étape 6 : la place passe à RESERVEE. (Le plan des sièges, lui, recalcule l'état de chaque place
+        // à partir des réservations du trajet : voir TrajetService.getPlacesByTrajet.)
         place.setStatut(StatutPlace.RESERVEE);
         placeRepository.save(place);
 
+        // Réservation EN_ATTENTE qui expire dans 10 minutes (RG38).
+        // RG42 : le montant est figé au prix du trajet à cet instant ; si la compagnie change le prix
+        // plus tard, le passager paie le prix affiché quand il a réservé.
+        // Le code "RES-..." est généré automatiquement à l'enregistrement (dans l'entité Reservation).
         Reservation reservation = new Reservation();
         reservation.setDateReservation(LocalDateTime.now());
         reservation.setDateExpiration(maintenant.plus(DUREE_RESERVATION_PROVISOIRE));
@@ -93,6 +138,17 @@ public class ReservationService {
         return reservation;
     }
 
+    /**
+     * RG40 : annule une réservation provisoire quand le passager abandonne le paiement ;
+     * la place est libérée tout de suite pour les autres.
+     * Reçoit : l'id de la réservation et l'id du passager connecté. Ne renvoie rien.
+     * Étapes :
+     *  1. charger la réservation avec un verrou ;
+     *  2. RG41 : seul le propriétaire peut l'annuler, sinon « Cette réservation ne vous appartient pas » ;
+     *  3. elle doit encore être EN_ATTENTE, sinon « Cette réservation n'est plus provisoire »
+     *     (on n'annule pas ici une réservation déjà payée) ;
+     *  4. passer à ANNULEE et libérer la place.
+     */
     @Transactional
     public void annulerReservationProvisoire(Long reservationId, Long passagerId) {
         Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
@@ -108,6 +164,15 @@ public class ReservationService {
         libererPlaceSiDisponible(reservation);
     }
 
+    /**
+     * Nettoyage administrateur : pour un trajet donné, annule les réservations qui n'ont
+     * jamais été réellement payées.
+     * Reçoit : l'id du trajet. Renvoie : la liste des réservations annulées (id + numéro de place).
+     * Pour chaque réservation du trajet :
+     *  - on ignore celles qui ne sont ni CONFIRMEE ni EN_ATTENTE (déjà annulées ou expirées) ;
+     *  - on ignore celles qui ont un billet ou une transaction EFFECTUEE (vraiment payées) ;
+     *  - les autres passent à ANNULEE et leur place est libérée.
+     */
     @Transactional
     public List<Map<String, Object>> annulerAnciennesReservationsImpayees(Long trajetId) {
         List<Map<String, Object>> annulees = new ArrayList<>();
@@ -134,6 +199,14 @@ public class ReservationService {
         return annulees;
     }
 
+    /**
+     * Tâche automatique, RG39 : Spring lance cette méthode tout seul, 30 secondes après la fin
+     * du passage précédent (@Scheduled(fixedDelay = 30_000), en millisecondes).
+     * Elle cherche les réservations EN_ATTENTE dont les 10 minutes sont écoulées,
+     * les passe à EXPIREE et libère leur place pour les autres passagers.
+     * Les réservations sont lues avec un verrou pour ne pas entrer en conflit avec un paiement
+     * qui serait en train de se faire au même moment.
+     */
     @Scheduled(fixedDelay = 30_000)
     @Transactional
     public void expirerReservationsProvisoires() {
@@ -145,6 +218,11 @@ public class ReservationService {
         }
     }
 
+    /**
+     * Remet une place à LIBRE après une annulation ou une expiration (RG39, RG40).
+     * Par prudence, on vérifie d'abord qu'aucune AUTRE réservation active (payée, ou en attente
+     * non expirée) n'existe sur ce siège pour ce trajet. Si c'est le cas, on ne touche pas à la place.
+     */
     private void libererPlaceSiDisponible(Reservation reservation) {
         Place place = placeRepository.findByIdForUpdate(reservation.getPlace().getId())
                 .orElseThrow(() -> new RuntimeException("Place non trouvée: " + reservation.getPlace().getId()));
@@ -157,22 +235,34 @@ public class ReservationService {
         }
     }
 
+    // Toutes les réservations d'un passager (son historique).
     @Transactional(readOnly = true)
     public List<Reservation> getHistorique(Long passagerId) {
         return reservationRepository.findByPassagerId(passagerId);
     }
 
+    // Une réservation avec ses détails, sinon « Réservation non trouvée avec l'ID: ... ».
     @Transactional(readOnly = true)
     public Reservation getReservationById(Long id) {
         return reservationRepository.findReservationWithDetails(id)
                 .orElseThrow(() -> new RuntimeException("Réservation non trouvée avec l'ID: " + id));
     }
 
+    // Nombre de réservations d'un trajet.
     @Transactional(readOnly = true)
     public long countReservationsByTrajet(Long trajetId) {
         return reservationRepository.countByTrajetId(trajetId);
     }
 
+    /**
+     * Prépare le détail d'une réservation pour Angular.
+     * On recopie les informations dans un DTO (Data Transfer Object : un objet « simple » fait
+     * seulement pour être envoyé au front) au lieu d'envoyer l'entité JPA complète.
+     * Avantages : on choisit ce qu'on montre, et on évite les boucles sans fin entre objets liés
+     * (trajet → réservations → trajet...).
+     * Contenu : code, statut, dates (dont l'expiration, utile par ex. pour afficher le temps restant
+     * pour payer), montant, trajet, gares, compagnie, véhicule, place.
+     */
     @Transactional(readOnly = true)
     public ReservationDetailDTO getReservationDetailById(Long id) {
         Reservation reservation = reservationRepository.findReservationWithDetails(id)

@@ -4,6 +4,17 @@ import { Router, RouterModule } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * L'écran « Historique », à l'adresse /passager/historique.
+ * Il liste toutes les réservations du passager connecté, sous forme de frise (timeline),
+ * avec trois onglets de filtre : Tous, À venir, Passés.
+ * APPELLE LE SERVEUR : GET /api/reservations/historique
+ * DANS LE PARCOURS : accessible depuis le menu ou le bouton « Voir tout » du tableau de bord.
+ *                    Après : clic sur une réservation → son billet (/passager/billet/:id).
+ */
+
+// Forme d'une réservation renvoyée par le serveur (avec son trajet, sa place et son billet).
 interface Reservation {
   id: number;
   billetId?: number;
@@ -22,10 +33,14 @@ interface Reservation {
   };
 }
 
+// Un composant = un morceau d'écran ; « standalone: true » : il déclare lui-même ses imports.
 @Component({
   selector: 'app-historique',
   standalone: true,
   imports: [CommonModule, RouterModule, DatePipe],
+  // Gabarit inline : les onglets (clic → activeTab.set(...)), un chargement grisé, un message
+  // si la liste est vide, puis une carte par réservation (trajet, départ, date d'achat, siège,
+  // compagnie). Un clic sur une carte appelle viewBillet().
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -142,20 +157,27 @@ interface Reservation {
   `],
 })
 export class HistoriqueComponent implements OnInit {
+  // inject() récupère les services : Router (changer de page), ApiService, NotificationService.
   private router = inject(Router);
   private api = inject(ApiService);
   private notify = inject(NotificationService);
 
+  // signal() = une valeur surveillée par Angular : quand elle change (.set), l'écran se met à jour.
+  // loading = chargement en cours ; reservations = liste reçue ; activeTab = onglet choisi.
   loading = signal(true);
   reservations = signal<Reservation[]>([]);
   activeTab = signal<string>('tous');
 
+  // Les trois onglets de filtre affichés en haut de la page.
   tabs = [
     { id: 'tous', label: 'Tous' },
     { id: 'avenir', label: 'À venir' },
     { id: 'passes', label: 'Passés' },
   ];
 
+  // computed() = une valeur calculée à partir d'autres signals, recalculée automatiquement.
+  // Dès qu'on change d'onglet, la liste filtrée se met à jour :
+  // « À venir » = départ dans le futur, « Passés » = départ déjà passé, « Tous » = tout.
   filtered = computed(() => {
     const now = new Date();
     const list = this.reservations();
@@ -164,6 +186,10 @@ export class HistoriqueComponent implements OnInit {
     return list;
   });
 
+  // ngOnInit est appelé automatiquement une fois, à l'ouverture de l'écran.
+  // Il envoie GET /api/reservations/historique (subscribe = on écoute la réponse).
+  // Le serveur identifie le passager grâce au jeton et ne renvoie que ses propres réservations.
+  // Erreur : toast « Erreur de chargement ».
   ngOnInit(): void {
     this.api.get<Reservation[]>('/reservations/historique').subscribe({
       next: (data) => { this.reservations.set(data || []); this.loading.set(false); },
@@ -171,6 +197,7 @@ export class HistoriqueComponent implements OnInit {
     });
   }
 
+  // Clic sur une réservation : ouvre son billet s'il existe (une réservation non payée n'en a pas).
   viewBillet(billetId?: number): void {
     if (billetId) this.router.navigate(['/passager/billet', billetId]);
   }
@@ -180,10 +207,13 @@ export class HistoriqueComponent implements OnInit {
     return heure ? heure.substring(0, 5) : '';
   }
 
+  // Vrai si le départ est passé : affiche le badge « Trajet terminé ».
   isTripFinished(dateDepart: string): boolean {
     return !!dateDepart && new Date(dateDepart).getTime() <= Date.now();
   }
 
+  // Couleur du badge selon le statut de la réservation : CONFIRMEE (payée, vert),
+  // EN_ATTENTE (siège retenu, pas encore payé, orange), ANNULEE (rouge).
   getStatusClass(s: string): string {
     if (s === 'CONFIRMEE') return 'badge-success';
     if (s === 'EN_ATTENTE') return 'badge-warning';
@@ -191,12 +221,14 @@ export class HistoriqueComponent implements OnInit {
     return 'badge-info';
   }
 
+  // Couleur du point de la frise, selon le même statut.
   getDotClass(s: string): string {
     if (s === 'CONFIRMEE') return 'dot-confirmed';
     if (s === 'EN_ATTENTE') return 'dot-pending';
     return 'dot-cancelled';
   }
 
+  // Texte lisible du statut (CONFIRMEE → « Confirmée »…).
   getStatusLabel(s: string): string {
     const map: Record<string, string> = { CONFIRMEE: 'Confirmée', EN_ATTENTE: 'En attente', ANNULEE: 'Annulée', PAYEE: 'Payée' };
     return map[s] || s;

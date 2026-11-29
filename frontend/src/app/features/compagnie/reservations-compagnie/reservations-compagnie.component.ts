@@ -6,6 +6,21 @@ import { startWith } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * C'est l'écran « Réservations » de la compagnie, à l'adresse /compagnie/reservations (rôle COMPAGNIE).
+ * Il affiche dans un tableau toutes les réservations faites par les passagers sur les trajets
+ * de la compagnie : code, passager, téléphone, trajet, départ, place, montant, date d'achat, statut.
+ * On peut filtrer par trajet, par période d'achat (du / au) et faire une recherche texte ; 10 lignes par page.
+ * APPELLE LE SERVEUR : GET /api/compagnie/reservations (une seule fois, au chargement).
+ * DANS LE PARCOURS : la compagnie consulte qui a réservé, par exemple combien de places sont vendues
+ * sur le Dakar → Touba de samedi. Cet écran est en lecture seule : on ne modifie rien ici.
+ * Le serveur ne renvoie que les réservations CONFIRMÉES (payées) des trajets de la compagnie connectée ;
+ * les réservations en attente de paiement n'apparaissent donc pas ici. Les filtres, eux,
+ * sont appliqués dans le navigateur sur la liste déjà reçue.
+ */
+
+// Forme d'une réservation telle qu'on l'utilise dans le tableau (après « nettoyage » de la réponse du serveur).
 interface Reservation {
   id: number; code: string; passager: string; telephone: string; trajet: string;
   place: string; montant: number; dateCreation: string; statut: string;
@@ -13,12 +28,19 @@ interface Reservation {
   trajetId?: number;
 }
 
+// Un choix de la liste déroulante « Tous les trajets » (id du trajet + texte affiché).
 interface TrajetOption { id: number; label: string; }
 
+/*
+ * @Component : déclare un « composant » Angular, un morceau d'écran qui regroupe
+ * un gabarit HTML, des styles et une classe TypeScript qui contient la logique.
+ */
 @Component({
   selector: 'app-reservations-compagnie',
   standalone: true,
   imports: [CommonModule, DatePipe, ReactiveFormsModule],
+  // Gabarit HTML inline : la ligne des filtres, le tableau des réservations de la page courante
+  // (pageItems()) et les boutons Précédent / Suivant de la pagination.
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -119,18 +141,32 @@ export class ReservationsCompagnieComponent implements OnInit {
   private fb = inject(FormBuilder);
   private notify = inject(NotificationService);
 
+  // signal() : variable « réactive » ; quand sa valeur change (.set), l'écran se met à jour tout seul.
+  // Ici : la liste complète des réservations reçues du serveur.
   reservations = signal<Reservation[]>([]);
   trajetOptions: TrajetOption[] = [];
+  // Quatre champs de filtre (FormControl) : trajet choisi, date de début, date de fin, texte recherché.
   trajetFilter = this.fb.control('');
   dateFrom = this.fb.control('');
   dateTo = this.fb.control('');
   searchCtrl = this.fb.control('');
 
+  // toSignal() transforme le flux des valeurs d'un champ (un Observable : valueChanges) en signal.
+  // startWith('') donne une valeur de départ vide. Ainsi le calcul « filtered » ci-dessous
+  // est relancé automatiquement à chaque frappe ou changement de filtre.
   private searchValue = toSignal(this.searchCtrl.valueChanges.pipe(startWith('')), { initialValue: '' });
   private trajetValue = toSignal(this.trajetFilter.valueChanges.pipe(startWith('')), { initialValue: '' });
   private dateFromValue = toSignal(this.dateFrom.valueChanges.pipe(startWith('')), { initialValue: '' });
   private dateToValue = toSignal(this.dateTo.valueChanges.pipe(startWith('')), { initialValue: '' });
 
+  /*
+   * computed() : une valeur calculée à partir d'autres signaux, recalculée toute seule quand ils changent.
+   * Ici on applique les filtres l'un après l'autre :
+   *  - recherche texte : dans le code, le passager, le téléphone, le trajet ou la place ;
+   *  - trajet : on garde seulement les réservations de ce trajet ;
+   *  - « du » / « au » : on compare la date d'achat (dateCreation) ; pour « au » on ajoute 23:59:59
+   *    afin d'inclure toute la journée de fin.
+   */
   filtered = computed(() => {
     let list = this.reservations();
     const q = (this.searchValue() || '').trim().toLowerCase();
@@ -144,16 +180,30 @@ export class ReservationsCompagnieComponent implements OnInit {
     return list;
   });
 
+  // Pagination faite dans le navigateur : 10 réservations par page.
+  // totalPages = nombre de pages ; currentPage ne dépasse jamais le nombre de pages (utile quand un filtre réduit la liste) ;
+  // pageItems = les 10 lignes à afficher sur la page courante.
   readonly pageSize = 10;
   page = signal(1);
   totalPages = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
   currentPage = computed(() => Math.min(this.page(), this.totalPages()));
   pageItems = computed(() => this.filtered().slice((this.currentPage() - 1) * this.pageSize, this.currentPage() * this.pageSize));
 
+  // Clic sur Précédent / Suivant : change de page en restant entre 1 et le nombre total de pages.
   goToPage(p: number): void {
     this.page.set(Math.min(Math.max(1, p), this.totalPages()));
   }
 
+  /*
+   * ngOnInit : méthode appelée automatiquement par Angular une fois, quand l'écran s'ouvre.
+   * Elle envoie GET /api/compagnie/reservations. api.get() renvoie un Observable (une réponse qui arrivera
+   * plus tard) ; .subscribe({ next, error }) indique quoi faire à l'arrivée de la réponse ou en cas d'erreur.
+   * À la réception :
+   *  - chaque réservation est « nettoyée » : '-' si une info manque, montant pris dans montant,
+   *    montantTotal ou prix selon ce que le serveur fournit, statut CONFIRMEE par défaut ;
+   *  - on construit la liste des trajets du filtre, sans doublon (Map indexée par trajetId).
+   * En cas d'erreur, une notification « Erreur de chargement » s'affiche.
+   */
   ngOnInit(): void {
     // Nouvelle recherche ou nouveau filtre : retour à la première page
     [this.searchCtrl, this.trajetFilter, this.dateFrom, this.dateTo].forEach(ctrl => ctrl.valueChanges.subscribe(() => this.page.set(1)));
@@ -173,6 +223,7 @@ export class ReservationsCompagnieComponent implements OnInit {
     });
   }
 
+  // Couleur du badge de statut : vert (confirmée/payée), orange (en attente), rouge (annulée/expirée), bleu sinon.
   getStatutClass(s: string): string {
     if (s === 'CONFIRMEE' || s === 'PAYEE') return 'badge-success';
     if (s === 'EN_ATTENTE') return 'badge-warning';
@@ -180,10 +231,13 @@ export class ReservationsCompagnieComponent implements OnInit {
     return 'badge-info';
   }
 
+  // Affiche un montant à la française, ex. 7500 → « 7 500 FCFA ».
   formatMontant(montant: number): string {
     return `${montant.toLocaleString('fr-FR')} FCFA`;
   }
 
+  // Transforme la date du serveur (format « 2025-06-14 » ou « 2025-06-14T08:30 ») en « 14/06/2025 à 08:30 ».
+  // L'heure vient de heureDepart si elle existe, sinon de la partie après le « T ».
   formatDepartTrajet(dateDepart: string, heureDepart?: string): string {
     if (!dateDepart) return 'Horaire non renseigné';
     const [date, time] = dateDepart.split('T');
@@ -193,6 +247,7 @@ export class ReservationsCompagnieComponent implements OnInit {
     return `${day}/${month}/${year}${heure ? ` à ${heure}` : ''}`;
   }
 
+  // Traduit le code du statut (ex. EN_ATTENTE) en texte lisible (« En attente »).
   getStatutLabel(s: string): string {
     const m: Record<string, string> = { CONFIRMEE: 'Confirmée', PAYEE: 'Payée', EN_ATTENTE: 'En attente', EXPIREE: 'Expirée', ANNULEE: 'Annulée' };
     return m[s] || s;

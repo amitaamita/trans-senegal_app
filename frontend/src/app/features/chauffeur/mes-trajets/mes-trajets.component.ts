@@ -4,16 +4,35 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+// Forme d'un trajet renvoyé par le serveur (champs utilisés par cet écran).
+// statut : PLANIFIE (pas encore parti), EN_COURS (bus en route), TERMINE (arrivé).
 interface Trajet {
   id: number; code: string; villeDepart: string; villeArrivee: string;
   dateDepart: string; heureDepart: string; statut: string;
   nomCompagnie?: string;
 }
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Écran « Mes trajets » du CHAUFFEUR, adresse /chauffeur/trajets.
+ * C'est la liste complète des trajets affectés au chauffeur connecté (ex. Dakar -> Saint-Louis,
+ * 5 déc. à 06:30), avec pour chacun les boutons Démarrer / GPS / Arrêter selon son statut.
+ * APPELLE LE SERVEUR :
+ *   - GET /api/chauffeur/mes-trajets           : la liste des trajets du chauffeur
+ *   - PUT /api/chauffeur/trajets/{id}/statut   : { statut: 'EN_COURS' } ou { statut: 'TERMINE' }
+ * DANS LE PARCOURS : même rôle que le tableau de bord chauffeur (/chauffeur), mais centré sur la
+ * liste. Le serveur vérifie que le trajet est bien affecté à ce chauffeur avant de changer le statut.
+ *
+ * Vocabulaire : un composant = une classe TypeScript + son gabarit HTML + son style ;
+ * Router = le service Angular qui change de page.
+ */
 @Component({
   selector: 'app-mes-trajets',
   standalone: true,
   imports: [CommonModule, RouterLink, DatePipe],
+  // Gabarit HTML inline : pendant le chargement, des cartes grises animées (shimmer) ; si aucun
+  // trajet, un message vide ; sinon une carte par trajet (*ngFor) avec ses boutons :
+  // « Démarrer » si PLANIFIE, « GPS » et « Arrêter » si EN_COURS, rien si TERMINE.
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -104,6 +123,9 @@ interface Trajet {
     @media (max-width: 640px) { .trajet-item { flex-direction: column; align-items: flex-start; gap: 12px; } .item-right { align-self: flex-end; } }
   `],
 })
+// La classe du composant. OnInit : Angular appelle ngOnInit() à l'ouverture de l'écran.
+// signal(valeur) : une « boîte » réactive (lire avec trajets(), changer avec .set(...)) ;
+// l'écran se met à jour tout seul quand la valeur change.
 export class MesTrajetsComponent implements OnInit {
   private api = inject(ApiService);
   private notify = inject(NotificationService);
@@ -112,10 +134,16 @@ export class MesTrajetsComponent implements OnInit {
   loading = signal(true);
   trajets = signal<Trajet[]>([]);
 
+  // À l'ouverture de l'écran : on charge les trajets.
   ngOnInit(): void {
     this.loadTrajets();
   }
 
+  /**
+   * GET /api/chauffeur/mes-trajets. La requête est un Observable : elle part au subscribe(),
+   * next reçoit la liste (on la range dans trajets), error affiche « Erreur de chargement ».
+   * Dans les deux cas on enlève l'animation de chargement.
+   */
   private loadTrajets(): void {
     this.api.get<Trajet[]>('/chauffeur/mes-trajets').subscribe({
       next: (data) => { this.trajets.set(data || []); this.loading.set(false); },
@@ -123,6 +151,11 @@ export class MesTrajetsComponent implements OnInit {
     });
   }
 
+  /**
+   * Clic sur « Démarrer » (trajet PLANIFIE) : PUT /api/chauffeur/trajets/{id}/statut avec
+   * { statut: 'EN_COURS' }. Si OK, on ouvre l'écran GPS /chauffeur/gps/{id} où le chauffeur
+   * envoie sa position. Si le serveur refuse : message « Erreur ».
+   */
   demarrerSimulation(id: number): void {
     this.api.put(`/chauffeur/trajets/${id}/statut`, { statut: 'EN_COURS' }).subscribe({
       next: () => { this.notify.success('Trajet démarré, envoi GPS automatique'); this.router.navigate(['/chauffeur/gps', id]); },
@@ -130,6 +163,11 @@ export class MesTrajetsComponent implements OnInit {
     });
   }
 
+  /**
+   * Clic sur « Arrêter » (trajet EN_COURS) : PUT /api/chauffeur/trajets/{id}/statut avec
+   * { statut: 'TERMINE' }. Si OK, on recharge la liste. Côté serveur, cela termine le trajet,
+   * expire les billets non utilisés et arrête le suivi GPS.
+   */
   arreterSimulation(id: number): void {
     this.api.put(`/chauffeur/trajets/${id}/statut`, { statut: 'TERMINE' }).subscribe({
       next: () => { this.notify.success('Simulation arrêtée'); this.loadTrajets(); },
@@ -137,6 +175,7 @@ export class MesTrajetsComponent implements OnInit {
     });
   }
 
+  // Petites aides d'affichage : couleur du badge, texte du statut, couleur du point à gauche.
   getStatutClass(s: string): string {
     if (s === 'EN_COURS') return 'badge-success';
     if (s === 'PLANIFIE') return 'badge-info';

@@ -4,6 +4,27 @@ import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angula
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * C'est l'écran « Gestion des chauffeurs » de la compagnie, à l'adresse /compagnie/chauffeurs (rôle COMPAGNIE).
+ * La compagnie y voit ses chauffeurs dans un tableau (10 par page, avec recherche), peut en créer un
+ * ou plusieurs d'un coup, en modifier, en supprimer, et passer un chauffeur Disponible ↔ Indisponible
+ * en cliquant sur son badge.
+ * Exemple : la compagnie crée le chauffeur Moussa Ndiaye, téléphone 77 123 45 67, permis n° SN-458712,
+ * expirant le 31/12/2027. Il pourra ensuite se connecter avec son email et son mot de passe (rôle CHAUFFEUR).
+ * APPELLE LE SERVEUR :
+ *   GET    /api/compagnie/chauffeurs        → la liste des chauffeurs de la compagnie
+ *   POST   /api/compagnie/chauffeurs        → créer un chauffeur (une requête par chauffeur)
+ *   PUT    /api/compagnie/chauffeurs/{id}   → modifier un chauffeur, ou seulement sa disponibilité
+ *   DELETE /api/compagnie/chauffeurs/{id}   → supprimer un chauffeur
+ * DANS LE PARCOURS : la compagnie enregistre ses chauffeurs avant de créer des trajets, car chaque trajet
+ * reçoit un chauffeur.
+ * Le serveur a le dernier mot : il refuse un email, un téléphone ou un numéro de permis déjà utilisé ;
+ * si aucun mot de passe n'est saisi, il en met un par défaut. Il calcule aussi le statut affiché
+ * (Disponible, Indisponible, Permis expiré, ou l'affectation à un trajet en cours).
+ */
+
+// Forme d'un chauffeur reçu du serveur.
 interface Chauffeur {
   id: number; nom: string; prenom: string; telephone: string;
   numeroPermis: string; email: string; disponible: boolean; adresse?: string;
@@ -11,10 +32,18 @@ interface Chauffeur {
   dateExpirationPermis?: string;
 }
 
+/*
+ * @Component : déclare un « composant » Angular, c'est-à-dire un morceau d'écran qui regroupe
+ * un gabarit HTML (ce qu'on voit), des styles et une classe TypeScript (la logique).
+ */
 @Component({
   selector: 'app-gestion-chauffeurs',
   standalone: true,
   imports: [CommonModule, DatePipe, ReactiveFormsModule],
+  // Gabarit HTML inline : la recherche, un effet de chargement (shimmer), le tableau des chauffeurs
+  // (badge de disponibilité cliquable, boutons Modifier / Supprimer), la pagination,
+  // et la fenêtre du formulaire : un seul formulaire en modification (form), une ou plusieurs lignes
+  // en création (rows). Le champ « Mot de passe » n'apparaît qu'en création.
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -246,6 +275,8 @@ export class GestionChauffeursComponent implements OnInit {
   private fb = inject(FormBuilder);
   private notify = inject(NotificationService);
 
+  // signal() : variable « réactive » ; quand on change sa valeur avec .set(), Angular met l'écran à jour tout seul.
+  // loading = chargement ; saving = enregistrement en cours ; chauffeurs = la liste reçue ; saveError = message d'erreur du formulaire.
   loading = signal(true);
   saving = signal(false);
   chauffeurs = signal<Chauffeur[]>([]);
@@ -254,6 +285,12 @@ export class GestionChauffeursComponent implements OnInit {
   editId: number | null = null;
   saveError = signal('');
 
+  /*
+   * FormGroup : un formulaire « réactif » décrit en TypeScript. Celui-ci sert à la MODIFICATION.
+   * Validators : règles vérifiées dans le navigateur. required = obligatoire ; email = format d'email valide.
+   * Nom, prénom, email, téléphone, n° de permis et date d'expiration du permis sont obligatoires ;
+   * l'adresse est facultative.
+   */
   form = this.fb.group({
     nom: ['', Validators.required],
     prenom: ['', Validators.required],
@@ -265,26 +302,36 @@ export class GestionChauffeursComponent implements OnInit {
     motDePasse: [''],
   });
 
+  // FormArray : une liste de formulaires, un par chauffeur à CRÉER (bouton « + Ajouter un autre chauffeur »).
   rows = this.fb.array([this.createRow()]);
 
+  // Pagination dans le navigateur : 10 chauffeurs par page.
   readonly pageSize = 10;
   page = signal(1);
 
+  // Nombre de pages, page courante (jamais au-delà de la dernière) et les chauffeurs de la page affichée.
   totalPages(): number { return Math.max(1, Math.ceil(this.filteredChauffeurs().length / this.pageSize)); }
   currentPage(): number { return Math.min(this.page(), this.totalPages()); }
   pageItems(): Chauffeur[] {
     return this.filteredChauffeurs().slice((this.currentPage() - 1) * this.pageSize, this.currentPage() * this.pageSize);
   }
 
+  // Clic sur Précédent / Suivant.
   goToPage(p: number): void {
     this.page.set(Math.min(Math.max(1, p), this.totalPages()));
   }
 
+  /*
+   * ngOnInit : appelée automatiquement par Angular une fois, à l'ouverture de l'écran.
+   * valueChanges est un Observable (un flux de valeurs) : à chaque frappe dans la recherche,
+   * subscribe() remet la page 1. Puis on charge la liste des chauffeurs.
+   */
   ngOnInit(): void {
     this.searchCtrl.valueChanges.subscribe(() => this.page.set(1));
     this.reload();
   }
 
+  // Recherche dans le navigateur : par nom, prénom, téléphone ou numéro de permis (ex. taper « ndiaye »).
   filteredChauffeurs(): Chauffeur[] {
     const query = (this.searchCtrl.value || '').trim().toLocaleLowerCase();
     if (!query) return this.chauffeurs();
@@ -294,6 +341,8 @@ export class GestionChauffeursComponent implements OnInit {
     );
   }
 
+  // Fabrique une ligne vide du formulaire de création (mêmes champs et mêmes règles que « form »).
+  // Le mot de passe est facultatif : vide, le serveur en met un par défaut.
   private createRow(): FormGroup {
     return this.fb.group({
       nom: ['', Validators.required],
@@ -307,10 +356,13 @@ export class GestionChauffeursComponent implements OnInit {
     });
   }
 
+  // Ajoute / retire une ligne dans le formulaire de création en lot.
   addRow(): void { this.rows.push(this.createRow()); }
 
   removeRow(index: number): void { this.rows.removeAt(index); }
 
+  // Ouvre la fenêtre : « Ajouter un chauffeur » (une ligne vide) ou crayon « Modifier »
+  // (formulaire pré-rempli ; la date d'expiration est coupée au format « 2027-12-31 » attendu par le champ date).
   openModal(c?: Chauffeur): void {
     this.saveError.set('');
     this.editId = c?.id || null;
@@ -328,8 +380,19 @@ export class GestionChauffeursComponent implements OnInit {
     this.showModal = true;
   }
 
+  // Ferme la fenêtre du formulaire.
   closeModal(): void { this.showModal = false; this.editId = null; }
 
+  /*
+   * Appelée quand on valide le formulaire (bouton « Créer » / « Modifier »).
+   * - Modification : si le formulaire est incomplet, message d'erreur ; sinon PUT /api/compagnie/chauffeurs/{id}.
+   *   L'appel renvoie un Observable ; subscribe() dit quoi faire : succès → on ferme, on recharge,
+   *   « Chauffeur modifié » ; erreur → message du serveur affiché dans la fenêtre et en notification.
+   * - Création : on vérifie toutes les lignes, puis UNE requête POST /api/compagnie/chauffeurs PAR ligne,
+   *   envoyées en même temps. On compte les réussites (done) et on garde les lignes en échec (failedRows).
+   *   Quand toutes les réponses sont arrivées, finishBatch fait le bilan.
+   *   Exemple d'échec renvoyé par le serveur : « Un chauffeur avec ce numéro de permis existe déjà ».
+   */
   save(): void {
     this.saveError.set('');
     if (this.editId) {
@@ -375,6 +438,12 @@ export class GestionChauffeursComponent implements OnInit {
     });
   }
 
+  /*
+   * Bilan de la création en lot. On recharge la liste dans tous les cas.
+   * Tout a réussi → on ferme et on affiche « 2 chauffeur(s) créé(s) avec succès ».
+   * Sinon → la fenêtre reste ouverte avec SEULEMENT les lignes qui ont échoué (pour les corriger
+   * sans recréer les autres) et un message avec le nombre d'échecs et la première erreur.
+   */
   private finishBatch(total: number, success: number, failedRows: FormGroup[], errors: string[]): void {
     this.saving.set(false);
     this.reload();
@@ -389,6 +458,7 @@ export class GestionChauffeursComponent implements OnInit {
     }
   }
 
+  // Récupère le message d'erreur du serveur (message, ou détails de validation), sinon un message générique.
   private getErrorMessage(error: any): string {
     const body = error?.error;
     if (body?.message) return body.message;
@@ -396,6 +466,8 @@ export class GestionChauffeursComponent implements OnInit {
     return body?.error || 'Erreur lors de la création du chauffeur. Vérifiez les informations puis réessayez.';
   }
 
+  // Clic sur la corbeille : confirmation, puis DELETE /api/compagnie/chauffeurs/{id}.
+  // Le serveur vérifie que le chauffeur appartient bien à la compagnie connectée.
   deleteChauffeur(id: number): void {
     if (!confirm('Supprimer ce chauffeur ?')) return;
     this.api.delete(`/compagnie/chauffeurs/${id}`).subscribe({
@@ -404,6 +476,9 @@ export class GestionChauffeursComponent implements OnInit {
     });
   }
 
+  // Clic sur le badge de disponibilité : inverse Disponible ↔ Indisponible en envoyant
+  // PUT /api/compagnie/chauffeurs/{id} avec seulement { disponible: true/false }, puis recharge la liste.
+  // Ne fait rien si le changement n'est pas permis (voir méthode suivante).
   toggleDisponible(c: Chauffeur): void {
     if (!this.canToggleDisponibilite(c)) return;
     this.api.put(`/compagnie/chauffeurs/${c.id}`, { disponible: !c.disponible }).subscribe({
@@ -412,10 +487,13 @@ export class GestionChauffeursComponent implements OnInit {
     });
   }
 
+  // On ne peut changer la disponibilité que si le statut est simplement « Disponible » ou « Indisponible ».
+  // Si le serveur affiche autre chose (ex. « Permis expiré » ou une affectation à un trajet), le badge n'est pas cliquable.
   canToggleDisponibilite(c: Chauffeur): boolean {
     return !c.statutDisponibilite || ['Disponible', 'Indisponible'].includes(c.statutDisponibilite);
   }
 
+  // Recharge la liste depuis le serveur (GET /api/compagnie/chauffeurs) : au chargement et après chaque changement.
   private reload(): void {
     this.api.get<Chauffeur[]>('/compagnie/chauffeurs').subscribe({
       next: (d) => { this.chauffeurs.set(d || []); this.loading.set(false); },

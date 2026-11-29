@@ -3,6 +3,21 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * C'est le tableau de bord de la compagnie, la page d'accueil de son espace : adresse /compagnie (rôle COMPAGNIE).
+ * Il montre 4 chiffres clés (nombre de trajets, réservations confirmées, revenus en FCFA, nombre de véhicules),
+ * un graphique « Réservations par mois » (6 derniers mois), la répartition des paiements Wave / Orange Money
+ * et un tableau des réservations récentes.
+ * APPELLE LE SERVEUR : GET /api/compagnie/dashboard (les statistiques, calculées par le serveur)
+ *                      et GET /api/compagnie/reservations (pour le tableau des réservations récentes).
+ * DANS LE PARCOURS : c'est le premier écran que voit la compagnie après sa connexion.
+ * Remarque : les graphiques ne viennent pas d'une bibliothèque (pas de Chart.js ici) ; ce sont de simples
+ * barres et bandes en HTML/CSS dont la largeur est calculée en pourcentage dans ce fichier.
+ */
+
+// Forme de la réponse de GET /api/compagnie/dashboard.
+// reservationsParMois : ex. [{ label: 'janv.', value: 12 }, ...] ; paiementWave / paiementOrangeMoney : nombre de paiements effectués.
 interface DashboardStats {
   totalTrajets: number;
   totalReservations: number;
@@ -13,6 +28,7 @@ interface DashboardStats {
   paiementOrangeMoney?: number;
 }
 
+// Une ligne du tableau « Réservations récentes ».
 interface RecentReservation {
   id: number;
   code: string;
@@ -25,10 +41,17 @@ interface RecentReservation {
   statut: string;
 }
 
+/*
+ * @Component : déclare un « composant » Angular, c'est-à-dire un morceau d'écran qui regroupe
+ * un gabarit HTML (ce qu'on voit), des styles et une classe TypeScript (la logique).
+ */
 @Component({
   selector: 'app-dashboard-compagnie',
   standalone: true,
   imports: [CommonModule, DatePipe],
+  // Gabarit HTML inline : les 4 cartes de statistiques, le graphique en barres (une barre par mois,
+  // largeur = pct %), la répartition des paiements (bande Wave / Orange Money, ou un résumé « 100 % »
+  // si un seul moyen est utilisé, ou un message s'il n'y a aucun paiement) et le tableau des réservations récentes.
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -191,11 +214,15 @@ interface RecentReservation {
 export class DashboardCompagnieComponent implements OnInit {
   private api = inject(ApiService);
 
+  // signal() : variable « réactive » ; quand on change sa valeur avec .set(), Angular met l'écran à jour.
+  // loading : vrai pendant le chargement ; stats : les chiffres clés (0 en attendant la réponse du serveur).
   loading = signal(true);
   stats = signal<DashboardStats>({ totalTrajets: 0, totalReservations: 0, revenus: 0, vehiculesActifs: 0 });
   recentReservations: RecentReservation[] = [];
+  // payData = [pourcentage Wave, pourcentage Orange Money] ; hasPayments = au moins un paiement existe.
   payData = [0, 0];
   hasPayments = false;
+  // Données du graphique par mois : nom du mois, nombre de réservations, et pct = largeur de la barre en %.
   monthlyData: { label: string; value: number; pct: number }[] = [];
 
   /** Moyen de paiement utilisé seul (100 %), sinon null. */
@@ -206,6 +233,18 @@ export class DashboardCompagnieComponent implements OnInit {
     return null;
   }
 
+  /*
+   * ngOnInit : méthode appelée automatiquement par Angular une fois, à l'ouverture de l'écran.
+   * Elle envoie GET /api/compagnie/dashboard. api.get() renvoie un Observable (réponse qui arrivera plus tard) ;
+   * .subscribe({ next, error }) dit quoi faire quand la réponse arrive ou en cas d'erreur.
+   * Quand les statistiques arrivent :
+   *  - on les range dans stats (les 4 cartes se mettent à jour) ;
+   *  - graphique par mois : le mois le plus chargé prend 100 % de largeur, les autres sont proportionnels
+   *    (ex. max = 20 réservations, un mois à 10 → barre à 50 %). Math.max(1, ...) évite une division par 0 ;
+   *  - paiements : on transforme les nombres de paiements Wave et Orange Money en pourcentages.
+   * En cas d'erreur, on arrête simplement le chargement (les cartes restent à 0).
+   * Enfin on lance loadRecent() pour le tableau des réservations récentes.
+   */
   ngOnInit(): void {
     this.api.get<DashboardStats>('/compagnie/dashboard').subscribe({
       next: (data) => {
@@ -227,6 +266,11 @@ export class DashboardCompagnieComponent implements OnInit {
     this.loadRecent();
   }
 
+  /*
+   * Charge la liste des réservations (GET /api/compagnie/reservations, réservations confirmées)
+   * et n'en garde que les 5 premières de la liste renvoyée pour le tableau « Réservations récentes ».
+   * Les infos manquantes sont remplacées par '-'. En cas d'erreur, on ne fait rien (le tableau reste vide).
+   */
   private loadRecent(): void {
     this.api.get<any[]>('/compagnie/reservations').subscribe({
       next: (data) => {
@@ -241,16 +285,19 @@ export class DashboardCompagnieComponent implements OnInit {
     });
   }
 
+  // Prend la première valeur non vide parmi montant, montantTotal et prix, et la convertit en nombre (0 si impossible).
   private parseMontant(...values: unknown[]): number {
     const value = values.find((item) => item !== null && item !== undefined && item !== '');
     const montant = Number(value);
     return Number.isFinite(montant) ? montant : 0;
   }
 
+  // Affiche un montant à la française, ex. 15000 → « 15 000 FCFA ».
   formatMontant(montant: number): string {
     return `${montant.toLocaleString('fr-FR')} FCFA`;
   }
 
+  // Transforme « 2025-06-14 » + « 08:30:00 » en « 14/06/2025 à 08:30 » (ou « Horaire non renseigné »).
   formatDepartTrajet(dateDepart: string, heureDepart?: string): string {
     if (!dateDepart) return 'Horaire non renseigné';
     const [date, time] = dateDepart.split('T');
@@ -260,6 +307,7 @@ export class DashboardCompagnieComponent implements OnInit {
     return `${day}/${month}/${year}${heure ? ` à ${heure}` : ''}`;
   }
 
+  // Couleur du badge selon le statut, puis (méthode suivante) le texte lisible du statut.
   getStatutClass(s: string): string {
     if (s === 'CONFIRMEE') return 'badge-success';
     if (s === 'EN_ATTENTE' || s === 'EN_COURS') return 'badge-warning';

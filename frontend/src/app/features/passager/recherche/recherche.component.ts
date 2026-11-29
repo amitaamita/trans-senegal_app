@@ -1,11 +1,32 @@
 import { Component, OnInit } from '@angular/core';                                                                                                                                                               import { CommonModule } from '@angular/common';                                                                                                                                                               import { ReactiveFormsModule, FormBuilder, FormGroup } from '@angular/forms';                                                                                                                                                               import { Router, ActivatedRoute } from '@angular/router';                                                                                                                                                               import { HttpClient } from '@angular/common/http';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * L'écran « Rechercher un trajet », à l'adresse /passager/recherche.
+ * Awa choisit la ville de départ (Dakar), la ville d'arrivée (Saint-Louis) et, si elle veut,
+ * une date ; elle clique « Rechercher » et voit les trajets trouvés (heure, places libres, prix).
+ * Le bouton « Réserver » d'un trajet l'emmène au choix du siège.
+ * APPELLE LE SERVEUR : GET /api/trajets/disponibles (pour remplir les listes de villes),
+ *                      POST /api/trajets/recherche (la recherche elle-même)
+ * DANS LE PARCOURS : après le tableau de bord (/passager),
+ *                    avant la réservation (/passager/reservation/:trajetId).
+ */
+
+// Adresse de base de l'API. L'écran utilise HttpClient directement ; le jeton est ajouté par l'intercepteur.
 const API = 'http://localhost:8080/api';
 
+// Un composant = un morceau d'écran ; « standalone: true » : il déclare lui-même ses imports
+// (ReactiveFormsModule pour le formulaire réactif).
 @Component({
   selector: 'app-recherche',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule],
+  // Gabarit inline : le formulaire (relié à form par [formGroup], envoi → search()).
+  // Dans chaque liste, la ville déjà choisie dans l'autre liste est grisée ([disabled]) :
+  // on ne peut pas choisir Dakar → Dakar. Le bouton ⇄ appelle swapVilles().
+  // Ensuite : cartes grisées pendant la recherche, puis une carte par trajet trouvé
+  // (bouton « Réserver » → reserve(t.id), désactivé si le trajet est déjà parti),
+  // ou le message « Aucun trajet trouvé ».
   template: `
     <div class="page-container">
       <div class="search-hero animate-fade-in">
@@ -171,12 +192,17 @@ const API = 'http://localhost:8080/api';
   `]
 })
 export class RechercheComponent implements OnInit {
+  // villes = choix des listes déroulantes ; trajets = résultats ;
+  // searching = recherche en cours ; searched = une recherche a déjà été faite (pour le message vide).
   villes: string[] = [];
   form: FormGroup;
   trajets: any[] = [];
   searching = false;
   searched = false;
 
+  // Le constructeur reçoit FormBuilder (fabriquer le formulaire), HttpClient (appels au serveur)
+  // et Router (changer de page). Le formulaire (FormGroup) a 3 champs, sans Validators :
+  // les contrôles sont faits à la main dans search().
   constructor(
     private fb: FormBuilder,
     private http: HttpClient,
@@ -189,6 +215,11 @@ export class RechercheComponent implements OnInit {
     });
   }
 
+  // ngOnInit est appelé automatiquement une fois, à l'ouverture de l'écran.
+  // GET /api/trajets/disponibles renvoie les trajets encore réservables ; on en extrait
+  // la liste des villes (départ et arrivée), sans doublons (new Set) et triée par ordre alphabétique.
+  // Ainsi on ne propose que des villes où il existe vraiment un trajet.
+  // subscribe = on écoute la réponse ; en cas d'erreur, les listes restent vides.
   ngOnInit(): void {
     this.http.get<any[]>(`${API}/trajets/disponibles`).subscribe({
       next: (trajets) => {
@@ -200,12 +231,18 @@ export class RechercheComponent implements OnInit {
     });
   }
 
+  // Clic sur le bouton ⇄ : échange la ville de départ et la ville d'arrivée.
   swapVilles(): void {
     const d = this.form.get('villeDepart')!.value;
     const a = this.form.get('villeArrivee')!.value;
     this.form.patchValue({ villeDepart: a, villeArrivee: d });
   }
 
+  // Clic sur « Rechercher » (envoi du formulaire).
+  // On ne cherche pas si une ville manque ou si départ = arrivée.
+  // Sinon : POST /api/trajets/recherche avec { villeDepart, villeArrivee, dateDepart }.
+  // Le serveur filtre les trajets réservables selon ces critères et renvoie la liste.
+  // Erreur : la liste est vidée (message « Aucun trajet trouvé »).
   search(): void {
     const v = this.form.value;
     if (!v.villeDepart || !v.villeArrivee || v.villeDepart === v.villeArrivee) return;
@@ -217,17 +254,21 @@ export class RechercheComponent implements OnInit {
     });
   }
 
+  // Vrai si le départ du trajet est dans le futur.
   private isFutureTrip = (trajet: any): boolean => {
     const dateDepart = new Date(trajet.dateDepart).getTime();
     return Number.isFinite(dateDepart) && dateDepart > Date.now();
   };
 
+  // Vrai si le trajet est déjà parti : le bouton affiche « Trajet passé » et est désactivé.
   isPastTrip(trajet: any): boolean {
     return !this.isFutureTrip(trajet);
   }
 
+  // Clic sur « Réserver » : Router.navigate ouvre /passager/reservation/7 (7 = numéro du trajet).
   reserve(trajetId: number): void { this.router.navigate(['/passager', 'reservation', trajetId]); }
 
+  // Traduit le type de véhicule en texte lisible (BUS → « Bus »), affiché à côté des places.
   getTypeVehiculeLabel(type: string | undefined): string {
     switch (type) {
       case 'BUS': return 'Bus';

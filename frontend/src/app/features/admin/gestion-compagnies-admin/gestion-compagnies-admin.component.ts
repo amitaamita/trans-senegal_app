@@ -4,15 +4,34 @@ import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angula
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Écran « Gestion des compagnies », adresse /admin/compagnies (rôle ADMINISTRATEUR).
+ * L'admin y voit le tableau des compagnies de transport (10 par page), les recherche,
+ * en crée une ou plusieurs d'un coup, les modifie, les suspend / réactive et les supprime.
+ * Une compagnie est en fait un compte utilisateur de rôle COMPAGNIE (avec nom de compagnie et agrément).
+ * APPELLE LE SERVEUR : GET /api/admin/compagnies, POST /api/admin/compagnies (création),
+ * PUT /api/admin/compagnies/{id} (modification), PUT /api/admin/utilisateurs/{id} (suspendre / activer),
+ * DELETE /api/admin/compagnies/{id}.
+ * DANS LE PARCOURS : c'est l'admin qui crée le compte de la compagnie (ex. « Dakar Dem Dikk »,
+ * responsable Awa Sarr, email + mot de passe). Ensuite la compagnie se connecte et ajoute
+ * ses véhicules, ses chauffeurs et ses trajets.
+ */
+
+// Forme d'une compagnie renvoyée par le serveur (compte utilisateur + infos de la compagnie).
 interface Compagnie {
   id: number; nom: string; prenom: string; email: string; telephone: string;
   nomCompagnie: string; numeroAgrement: string; actif: boolean; role: string;
 }
 
+// Composant Angular = un morceau d'écran (classe TypeScript + gabarit HTML + styles).
 @Component({
   selector: 'app-gestion-compagnies-admin',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule],
+  // Gabarit inline : recherche, tableau paginé, boutons modifier / suspendre (cadenas) / supprimer,
+  // et une modale à deux modes : un seul formulaire en modification (editId),
+  // ou plusieurs blocs « Compagnie 1, 2... » en création (rows).
   template: `
     <div class="page-container">
       <div class="page-header">
@@ -244,11 +263,15 @@ interface Compagnie {
     @media (max-width: 768px) { .data-table.table-mobile-cards td.actions-cell { justify-content: flex-end; gap: 4px; } .data-table.table-mobile-cards td.actions-cell::before { margin-right: auto; } }
   `],
 })
+// OnInit : permet d'avoir ngOnInit(), lancée au chargement de la page.
 export class GestionCompagniesAdminComponent implements OnInit {
   private api = inject(ApiService);
   private fb = inject(FormBuilder);
   private notify = inject(NotificationService);
 
+  // signal() : variable réactive, l'écran se met à jour tout seul quand elle change.
+  // compagnies = tout ce que renvoie le serveur ; filtered = après la recherche.
+  // editPasswordVisible / visiblePasswordRows : l'œil qui montre ou cache les mots de passe.
   searchCtrl = this.fb.control('');
   compagnies = signal<Compagnie[]>([]);
   filtered = signal<Compagnie[]>([]);
@@ -258,6 +281,9 @@ export class GestionCompagniesAdminComponent implements OnInit {
   editPasswordVisible = signal(false);
   visiblePasswordRows = signal<Set<number>>(new Set());
 
+  // FormGroup du mode MODIFICATION. Validators = règles des champs (obligatoire, format email).
+  // Le mot de passe y est facultatif : vide = on garde l'ancien.
+  // Ces règles guident seulement l'utilisateur : le serveur refait ses vérifications.
   compagnieForm = this.fb.group({
     nomCompagnie: ['', Validators.required],
     numeroAgrement: [''],
@@ -268,23 +294,32 @@ export class GestionCompagniesAdminComponent implements OnInit {
     motDePasse: [''],
   });
 
+  // FormArray : une liste de formulaires, un par compagnie à créer (bouton « Ajouter une autre compagnie »).
   rows = this.fb.array([this.createRow()]);
 
+  // Pagination locale : 10 lignes par page. computed() recalcule automatiquement le nombre de pages,
+  // la page courante (jamais au-delà de la dernière) et les lignes à afficher.
   readonly pageSize = 10;
   page = signal(1);
   totalPages = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
   currentPage = computed(() => Math.min(this.page(), this.totalPages()));
   pageItems = computed(() => this.filtered().slice((this.currentPage() - 1) * this.pageSize, this.currentPage() * this.pageSize));
 
+  /** Boutons Précédent / Suivant : change de page sans sortir des bornes 1..totalPages. */
   goToPage(p: number): void {
     this.page.set(Math.min(Math.max(1, p), this.totalPages()));
   }
 
+  /**
+   * Au chargement : charge les compagnies. À chaque frappe dans la recherche,
+   * on revient à la page 1 et on refiltre. (valueChanges est un Observable, subscribe = « à chaque valeur, fais ceci ».)
+   */
   ngOnInit(): void {
     this.loadCompagnies();
     this.searchCtrl.valueChanges.subscribe(() => { this.page.set(1); this.applyFilter(); });
   }
 
+  /** Fabrique un formulaire vide pour une compagnie à créer ; ici le mot de passe est obligatoire. */
   private createRow(): FormGroup {
     return this.fb.group({
       nomCompagnie: ['', Validators.required],
@@ -297,10 +332,12 @@ export class GestionCompagniesAdminComponent implements OnInit {
     });
   }
 
+  // Ajoute / retire un bloc de compagnie dans le formulaire de création multiple.
   addRow(): void { this.rows.push(this.createRow()); }
 
   removeRow(index: number): void { this.rows.removeAt(index); }
 
+  // Affiche ou cache le mot de passe (modale de modification, puis bloc n° index en création).
   toggleEditPassword(): void { this.editPasswordVisible.update(visible => !visible); }
 
   toggleRowPassword(index: number): void {
@@ -312,6 +349,7 @@ export class GestionCompagniesAdminComponent implements OnInit {
     });
   }
 
+  /** GET /api/admin/compagnies : remplit la liste puis applique la recherche. Erreur → notification. */
   private loadCompagnies(): void {
     this.api.get<Compagnie[]>('/admin/compagnies').subscribe({
       next: (d) => { this.compagnies.set(d || []); this.applyFilter(); },
@@ -319,6 +357,7 @@ export class GestionCompagniesAdminComponent implements OnInit {
     });
   }
 
+  /** Recherche locale sur le nom de la compagnie, l'email ou le nom du responsable. */
   private applyFilter(): void {
     const q = (this.searchCtrl.value || '').toLowerCase();
     this.filtered.set(this.compagnies().filter(c =>
@@ -328,6 +367,10 @@ export class GestionCompagniesAdminComponent implements OnInit {
     ));
   }
 
+  /**
+   * Ouvre la modale. Avec une compagnie (bouton crayon) : mode modification, formulaire pré-rempli,
+   * mot de passe vide. Sans argument (bouton « Ajouter ») : mode création avec un seul bloc vide.
+   */
   openModal(c?: Compagnie): void {
     this.editId = c?.id || null;
     this.editPasswordVisible.set(false);
@@ -343,8 +386,17 @@ export class GestionCompagniesAdminComponent implements OnInit {
     this.showModal = true;
   }
 
+  /** Ferme la modale et sort du mode modification. */
   closeModal(): void { this.showModal = false; this.editId = null; }
 
+  /**
+   * Bouton « Créer » / « Modifier ».
+   * - Modification : PUT /api/admin/compagnies/{id} avec le formulaire, puis recharge la liste.
+   * - Création : si un bloc est incomplet, on marque les champs en rouge et on s'arrête.
+   *   Sinon on envoie un POST /api/admin/compagnies PAR compagnie. On compte les réussites
+   *   et les échecs ; quand toutes les réponses sont revenues, finishBatch() fait le bilan.
+   *   Si le serveur refuse (ex. email déjà utilisé), on garde son message pour l'afficher.
+   */
   saveCompagnie(): void {
     if (this.editId) {
       if (this.compagnieForm.invalid) return;
@@ -378,6 +430,10 @@ export class GestionCompagniesAdminComponent implements OnInit {
     });
   }
 
+  /**
+   * Bilan de la création multiple : ferme la modale, recharge la liste et affiche
+   * « 3 compagnie(s) créée(s) » ou un avertissement avec le nombre d'échecs et le premier message d'erreur.
+   */
   private finishBatch(total: number, failed: number, errorMessage?: string): void {
     this.saving.set(false);
     this.closeModal();
@@ -390,6 +446,11 @@ export class GestionCompagniesAdminComponent implements OnInit {
     }
   }
 
+  /**
+   * Bouton cadenas : suspend ou réactive le compte de la compagnie.
+   * On passe par PUT /api/admin/utilisateurs/{id} avec { actif: true/false }, car la compagnie est un utilisateur.
+   * Un compte suspendu ne peut plus se connecter (règle appliquée par le serveur).
+   */
   toggleActif(c: Compagnie): void {
     this.api.put(`/admin/utilisateurs/${c.id}`, { actif: !c.actif }).subscribe({
       next: () => { this.loadCompagnies(); this.notify.success(c.actif ? 'Compagnie suspendue' : 'Compagnie activee'); },
@@ -397,6 +458,7 @@ export class GestionCompagniesAdminComponent implements OnInit {
     });
   }
 
+  /** Bouton poubelle : confirmation, puis DELETE /api/admin/compagnies/{id} et rechargement. */
   deleteCompagnie(id: number): void {
     if (!confirm('Supprimer cette compagnie ?')) return;
     this.api.delete(`/admin/compagnies/${id}`).subscribe({

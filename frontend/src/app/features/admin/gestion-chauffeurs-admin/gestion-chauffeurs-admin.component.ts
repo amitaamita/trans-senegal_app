@@ -4,6 +4,20 @@ import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Écran « Chauffeurs » côté administrateur : tableau de tous les chauffeurs du système
+ * (toutes compagnies), avec recherche, ajout, modification, suppression et bascule disponible/indisponible.
+ * ATTENTION : ce composant n'a PAS d'adresse dans app.routes.ts (les pages admin routées sont
+ * /admin, /admin/utilisateurs, /admin/gares, /admin/compagnies, /admin/bus-carte, /admin/profil)
+ * et il n'est inclus dans aucun autre écran. Il existe dans le code mais n'est pas accessible aujourd'hui.
+ * APPELLE LE SERVEUR : GET /api/chauffeurs, POST /api/chauffeurs, PUT /api/chauffeurs/{id},
+ * DELETE /api/chauffeurs/{id}.
+ * DANS LE PARCOURS : il servirait à l'admin pour corriger la fiche d'un chauffeur
+ * (ex. le numéro de permis de Moussa Ndiaye). Le serveur vérifie les droits et les données.
+ */
+
+// Forme d'un chauffeur reçu du serveur.
 interface Chauffeur {
   id: number; nom: string; prenom: string; telephone: string;
   numeroPermis: string; email: string; disponible: boolean;
@@ -11,10 +25,13 @@ interface Chauffeur {
   compagnie?: { nom: string; };
 }
 
+// Composant Angular = un morceau d'écran (classe TypeScript + gabarit HTML + styles).
 @Component({
   selector: 'app-gestion-chauffeurs-admin',
   standalone: true,
   imports: [CommonModule, DatePipe, ReactiveFormsModule],
+  // Gabarit inline : barre de recherche, tableau des chauffeurs (clic sur le badge = toggleDisponible),
+  // et une fenêtre (modale) avec le formulaire de création / modification.
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -151,30 +168,42 @@ interface Chauffeur {
     @media (max-width: 768px) { .page-header { flex-direction: column; align-items: flex-start; gap: 16px; } .form-row { grid-template-columns: 1fr; } }
   `],
 })
+// OnInit : l'interface qui permet d'avoir ngOnInit, appelée au chargement de la page.
 export class GestionChauffeursAdminComponent implements OnInit {
   private api = inject(ApiService);
   private fb = inject(FormBuilder);
   private notify = inject(NotificationService);
 
+  // searchCtrl : le champ de recherche. signal() : variable réactive, l'écran se met à jour
+  // dès que sa valeur change. showModal / editId : modale ouverte ? et quel chauffeur on modifie (null = création).
   searchCtrl = this.fb.control('');
   chauffeurs = signal<Chauffeur[]>([]);
   showModal = false;
   editId: number | null = null;
   saving = signal(false);
 
+  // FormGroup : le formulaire et ses champs. Validators.required = champ obligatoire ;
+  // tant qu'un champ obligatoire est vide, form.invalid est vrai et le bouton est grisé.
+  // C'est seulement un guide : le serveur refait ses propres contrôles.
   form = this.fb.group({
     nom: ['', Validators.required], prenom: ['', Validators.required],
     email: [''], telephone: ['', Validators.required],
     numeroPermis: ['', Validators.required], dateExpirationPermis: [''],
   });
 
+  // Liste affichée après application de la recherche.
   filtered = signal<Chauffeur[]>([]);
 
+  /**
+   * Au chargement : charge les chauffeurs et relance le filtre à chaque frappe dans la recherche
+   * (valueChanges est un Observable : un flux de valeurs ; subscribe = « à chaque valeur, fais ceci »).
+   */
   ngOnInit(): void {
     this.loadChauffeurs();
     this.searchCtrl.valueChanges.subscribe(() => this.applyFilter());
   }
 
+  /** GET /api/chauffeurs : remplit la liste, puis applique le filtre. Erreur → notification rouge. */
   private loadChauffeurs(): void {
     this.api.get<Chauffeur[]>('/chauffeurs').subscribe({
       next: (d) => { this.chauffeurs.set(d || []); this.applyFilter(); },
@@ -182,6 +211,7 @@ export class GestionChauffeursAdminComponent implements OnInit {
     });
   }
 
+  /** Filtre local (sans serveur) sur le nom, le prénom ou le téléphone. Ex. « ndiaye » ou « 77 ». */
   private applyFilter(): void {
     const q = (this.searchCtrl.value || '').toLowerCase();
     this.filtered.set(this.chauffeurs().filter(c =>
@@ -189,6 +219,11 @@ export class GestionChauffeursAdminComponent implements OnInit {
     ));
   }
 
+  /**
+   * Ouvre la modale. Avec un chauffeur (clic sur ✏️) : pré-remplit le formulaire pour le modifier.
+   * Sans argument (bouton « Ajouter ») : formulaire vide pour une création.
+   * split('T')[0] garde seulement la date « 2027-05-31 » pour le champ de type date.
+   */
   openModal(c?: Chauffeur): void {
     this.editId = c?.id || null;
     this.form.patchValue({
@@ -199,8 +234,16 @@ export class GestionChauffeursAdminComponent implements OnInit {
     this.showModal = true;
   }
 
+  /** Ferme la modale et oublie le chauffeur en cours de modification. */
   closeModal(): void { this.showModal = false; this.editId = null; }
 
+  /**
+   * Bouton « Créer » / « Modifier » du formulaire.
+   * editId présent → PUT /api/chauffeurs/{id} ; sinon → POST /api/chauffeurs.
+   * Succès : ferme la modale, recharge la liste, affiche un message. Erreur : message d'erreur.
+   * Remarque : closeModal() remet editId à null AVANT le message, donc le texte affiché
+   * est toujours « Chauffeur créé », même après une modification.
+   */
   save(): void {
     if (this.form.invalid) return;
     this.saving.set(true);
@@ -213,6 +256,7 @@ export class GestionChauffeursAdminComponent implements OnInit {
     });
   }
 
+  /** Clic sur 🗑️ : demande confirmation, puis DELETE /api/chauffeurs/{id} et recharge la liste. */
   deleteChauffeur(id: number): void {
     if (!confirm('Supprimer ce chauffeur ?')) return;
     this.api.delete(`/chauffeurs/${id}`).subscribe({
@@ -221,6 +265,10 @@ export class GestionChauffeursAdminComponent implements OnInit {
     });
   }
 
+  /**
+   * Clic sur le badge Disponible/Indisponible : renvoie le chauffeur avec disponible inversé
+   * par PUT /api/chauffeurs/{id}, puis recharge la liste.
+   */
   toggleDisponible(c: Chauffeur): void {
     this.api.put(`/chauffeurs/${c.id}`, { ...c, disponible: !c.disponible }).subscribe({
       next: () => this.loadChauffeurs(),

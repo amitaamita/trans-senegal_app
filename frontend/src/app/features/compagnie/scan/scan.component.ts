@@ -4,6 +4,30 @@ import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angula
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * C'est l'écran « Scanner un billet » de la compagnie, à l'adresse /compagnie/scan (rôle COMPAGNIE).
+ * L'agent de la compagnie tape (ou colle) le code QR du billet ou le code de réservation,
+ * puis clique sur « Vérifier le billet ». L'écran affiche si le billet est bon ou non,
+ * et garde un petit historique des derniers scans.
+ * APPELLE LE SERVEUR : POST /api/controle/scan avec { qrCode: "..." }.
+ * DANS LE PARCOURS : au moment de l'embarquement, à la gare, quand le passager présente son billet.
+ *
+ * Toute la vraie vérification est faite par le serveur (ControleService côté Spring Boot) :
+ * il cherche le billet, vérifie que le trajet appartient bien à CETTE compagnie,
+ * puis regarde le statut du billet. Le frontend se contente d'afficher la réponse.
+ * Réponses possibles (champ « statut ») :
+ *  - VALID          : billet valide, le serveur le passe aussitôt à UTILISE (on ne peut plus le réutiliser) ;
+ *  - DEJA_UTILISE   : billet déjà scanné, le message donne la date de la première validation ;
+ *  - INVALID        : billet expiré ou annulé ;
+ *  - AUTRE_COMPAGNIE: le billet concerne un trajet d'une autre compagnie, elle seule peut le valider.
+ * Si aucun billet ni réservation ne correspond au code, le serveur renvoie une erreur (code introuvable).
+ */
+
+/*
+ * Forme de la réponse du serveur après un scan : statut, message à afficher,
+ * et (si on connaît la réservation) le code, le nom du passager, le trajet et le numéro de siège.
+ */
 interface ScanResult {
   statut: string;
   message: string;
@@ -11,6 +35,7 @@ interface ScanResult {
   placeNumero?: number;
 }
 
+// Une ligne de l'historique des scans : le code tapé, le résultat, l'heure, le passager et son siège.
 interface ScanEntry {
   qrCode: string;
   statut: string;
@@ -19,10 +44,18 @@ interface ScanEntry {
   siege?: number;
 }
 
+/*
+ * @Component : déclare un « composant » Angular, c'est-à-dire un morceau d'écran
+ * qui regroupe un gabarit HTML (ce qu'on voit), des styles (l'apparence) et une classe TypeScript (la logique).
+ * « standalone: true » : le composant importe lui-même ce dont il a besoin (pas de module séparé).
+ */
 @Component({
   selector: 'app-scan',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule],
+  // Gabarit HTML inline (écrit directement ici entre les backticks) :
+  // à gauche le formulaire de saisie + l'encadré du résultat (vert = valide, orange = déjà utilisé,
+  // rouge = invalide/autre compagnie) ; à droite l'historique des scans.
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -137,16 +170,37 @@ interface ScanEntry {
     @media (max-width: 768px) { .scan-layout { grid-template-columns: 1fr; } }
   `],
 })
+// La classe contient la logique de l'écran. inject() récupère les « services » dont on a besoin.
 export class ScanComponent {
+  // FormBuilder sert à fabriquer le formulaire, ApiService envoie les requêtes HTTP au serveur,
+  // NotificationService affiche les petits messages (toasts) d'erreur ou de succès.
   private fb = inject(FormBuilder);
   private api = inject(ApiService);
   private notify = inject(NotificationService);
 
+  // FormGroup : un formulaire « réactif » géré en TypeScript. Ici un seul champ, qrCode.
+  // Validators.required : le champ est obligatoire (le formulaire est invalide s'il est vide).
   form = this.fb.group({ qrCode: ['', Validators.required] });
+  // signal() : une variable « réactive ». Quand on change sa valeur avec .set(), Angular met l'écran à jour tout seul.
+  // scanning = true pendant que la requête est en cours (le bouton est désactivé et affiche un petit spinner).
   scanning = signal(false);
+  // Dernier résultat reçu du serveur (null tant qu'aucun scan n'a été fait).
   result = signal<ScanResult | null>(null);
+  // Historique gardé seulement en mémoire dans le navigateur (perdu si on recharge la page), 20 lignes maximum.
   scanHistory: ScanEntry[] = [];
 
+  /*
+   * Appelée quand l'agent soumet le formulaire (clic sur « Vérifier le billet » ou touche Entrée).
+   * 1. Récupère le code tapé et enlève les espaces autour ; si c'est vide, on ne fait rien.
+   * 2. Envoie POST /api/controle/scan avec { qrCode: code }.
+   *    api.post(...) renvoie un Observable : une réponse qui arrivera plus tard.
+   *    .subscribe({ next, error }) dit quoi faire quand la réponse arrive (next) ou en cas d'erreur (error).
+   * 3. Réponse reçue : on l'affiche, puis on l'ajoute en haut de l'historique
+   *    (sauf DEJA_UTILISE, qui est affiché mais pas ajouté à l'historique).
+   * 4. Erreur (ex. code introuvable) : on affiche le message du serveur dans une notification.
+   * Exemple : l'agent tape le code de réservation imprimé sur le billet → le serveur répond VALID, « Billet valide. Bon voyage ! »,
+   * passager Awa Diop, siège 12 ; le billet devient UTILISE et un second scan donnera DEJA_UTILISE.
+   */
   scanQr(): void {
     const code = this.form.value.qrCode?.trim();
     if (!code) return;
@@ -165,6 +219,7 @@ export class ScanComponent {
           passager: data.reservation?.passager,
           siege: data.placeNumero,
         });
+        // On garde au maximum 20 scans : au-delà, on retire le plus ancien (en bas de la liste).
         if (this.scanHistory.length > 20) this.scanHistory.pop();
       },
       error: (err) => { 
@@ -175,6 +230,9 @@ export class ScanComponent {
     });
   }
 
+  // Les trois méthodes suivantes sont appelées par le gabarit pour choisir couleur et icône selon le statut.
+  // Classe CSS de l'encadré du résultat : 'valid' (vert), 'used' (orange) ou 'invalid' (rouge,
+  // ce qui couvre aussi INVALID et AUTRE_COMPAGNIE). VALIDE est accepté aussi par sécurité.
   getResultClass(): string {
     const s = this.result()?.statut;
     if (s === 'VALID' || s === 'VALIDE') return 'valid';
@@ -182,6 +240,7 @@ export class ScanComponent {
     return 'invalid';
   }
 
+  // Nom de l'icône Material affichée dans l'encadré du résultat (coche, avertissement ou croix).
   getResultIcon(): string {
     const s = this.result()?.statut;
     if (s === 'VALID' || s === 'VALIDE') return 'check_circle';
@@ -189,6 +248,7 @@ export class ScanComponent {
     return 'cancel';
   }
 
+  // Même idée, mais pour la pastille ronde de chaque ligne de l'historique.
   getStatusClass(s: string): string {
     if (s === 'VALID' || s === 'VALIDE') return 's-valid';
     if (s === 'DEJA_UTILISE') return 's-used';

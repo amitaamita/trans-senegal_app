@@ -4,6 +4,20 @@ import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Écran « Trajets » côté administrateur : tableau de tous les trajets du système (toutes compagnies),
+ * recherche, création, modification et suppression.
+ * ATTENTION : ce composant n'a PAS d'adresse dans app.routes.ts et n'est inclus dans aucun autre écran.
+ * Il existe dans le code mais n'est pas accessible aujourd'hui. La création « réelle » des trajets
+ * se fait par la compagnie (écran /compagnie/trajets).
+ * APPELLE LE SERVEUR : GET /api/admin/trajets, POST /api/admin/trajets, PUT /api/admin/trajets/{id},
+ * DELETE /api/admin/trajets/{id}, et pour remplir les listes : GET /api/gares, GET /api/vehicules, GET /api/chauffeurs.
+ * DANS LE PARCOURS : il permettrait à l'admin de corriger un trajet (ex. Dakar → Saint-Louis du 12/12 à 08:00).
+ * C'est le serveur qui applique les vraies règles (véhicule ou chauffeur déjà pris, etc.).
+ */
+
+// Forme d'un trajet affiché dans le tableau.
 interface Trajet {
   id: number; code: string; villeDepart: string; villeArrivee: string;
   dateDepart: string; prix: number; statut: string;
@@ -12,14 +26,18 @@ interface Trajet {
   chauffeur?: { nom: string; prenom: string; };
 }
 
+// Formes simplifiées des éléments proposés dans les listes déroulantes du formulaire.
 interface Gare { id: number; nom: string; ville: string; }
 interface Vehicule { id: number; immatriculation: string; marque: string; modele: string; }
 interface Chauffeur { id: number; nom: string; prenom: string; }
 
+// Composant Angular = un morceau d'écran (classe TypeScript + gabarit HTML + styles).
 @Component({
   selector: 'app-gestion-trajets-admin',
   standalone: true,
   imports: [CommonModule, DatePipe, ReactiveFormsModule],
+  // Gabarit inline : recherche, tableau des trajets avec badge de statut, et modale
+  // avec le formulaire (gare de départ, gare d'arrivée, date/heure, prix, véhicule, chauffeur).
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -164,11 +182,13 @@ interface Chauffeur { id: number; nom: string; prenom: string; }
     @media (max-width: 768px) { .page-header { flex-direction: column; align-items: flex-start; gap: 16px; } .form-row { grid-template-columns: 1fr; } }
   `],
 })
+// OnInit : permet d'avoir ngOnInit(), lancée au chargement de la page.
 export class GestionTrajetsAdminComponent implements OnInit {
   private api = inject(ApiService);
   private fb = inject(FormBuilder);
   private notify = inject(NotificationService);
 
+  // signal() : variable réactive, l'écran se met à jour tout seul quand sa valeur change.
   searchCtrl = this.fb.control('');
   trajets = signal<Trajet[]>([]);
   gares = signal<Gare[]>([]);
@@ -178,14 +198,22 @@ export class GestionTrajetsAdminComponent implements OnInit {
   editId: number | null = null;
   saving = signal(false);
 
+  // FormGroup : le formulaire. Validators : tous les champs obligatoires, prix au moins 1 FCFA.
+  // Le bouton « Créer » reste grisé tant que le formulaire est invalide ; le serveur revérifie tout.
   form = this.fb.group({
     gareDepartId: ['', Validators.required], gareArriveeId: ['', Validators.required],
     dateDepart: ['', Validators.required], prix: [0, [Validators.required, Validators.min(1)]],
     vehiculeId: ['', Validators.required], chauffeurId: ['', Validators.required],
   });
 
+  // Liste affichée après la recherche.
   filtered = signal<Trajet[]>([]);
 
+  /**
+   * Au chargement : charge les trajets, puis les gares, véhicules et chauffeurs pour les listes déroulantes
+   * (erreurs ignorées : la liste restera simplement vide). Relance le filtre à chaque frappe dans la recherche.
+   * subscribe() : « quand la réponse du serveur arrive, fais ceci ».
+   */
   ngOnInit(): void {
     this.loadTrajets();
     this.api.get<Gare[]>('/gares').subscribe({ next: (d) => this.gares.set(d || []), error: () => {} });
@@ -194,6 +222,7 @@ export class GestionTrajetsAdminComponent implements OnInit {
     this.searchCtrl.valueChanges.subscribe(() => this.applyFilter());
   }
 
+  /** GET /api/admin/trajets : remplit le tableau. Erreur → notification. */
   private loadTrajets(): void {
     this.api.get<Trajet[]>('/admin/trajets').subscribe({
       next: (d) => { this.trajets.set(d || []); this.applyFilter(); },
@@ -201,6 +230,7 @@ export class GestionTrajetsAdminComponent implements OnInit {
     });
   }
 
+  /** Recherche locale sur le code du trajet, la ville de départ ou la ville d'arrivée. */
   private applyFilter(): void {
     const q = (this.searchCtrl.value || '').toLowerCase();
     this.filtered.set(this.trajets().filter(t =>
@@ -208,14 +238,25 @@ export class GestionTrajetsAdminComponent implements OnInit {
     ));
   }
 
+  /**
+   * Ouvre la modale. On garde l'id du trajet si on modifie (crayon), sinon null (création).
+   * Attention : le formulaire est toujours remis à vide, même en modification
+   * (les valeurs du trajet ne sont pas pré-remplies).
+   */
   openModal(t?: Trajet): void {
     this.editId = t?.id || null;
     this.form.reset({ gareDepartId: '', gareArriveeId: '', dateDepart: '', prix: 0, vehiculeId: '', chauffeurId: '' });
     this.showModal = true;
   }
 
+  /** Ferme la modale et sort du mode modification. */
   closeModal(): void { this.showModal = false; this.editId = null; }
 
+  /**
+   * Bouton « Créer » / « Modifier » : PUT /api/admin/trajets/{id} si editId, sinon POST /api/admin/trajets.
+   * Succès : ferme, recharge, message. Erreur (ex. refus du serveur) : message d'erreur générique.
+   * Remarque : closeModal() remet editId à null avant le message, donc il affiche toujours « Trajet créé ».
+   */
   save(): void {
     if (this.form.invalid) return;
     this.saving.set(true);
@@ -228,6 +269,7 @@ export class GestionTrajetsAdminComponent implements OnInit {
     });
   }
 
+  /** Bouton poubelle : confirmation puis DELETE /api/admin/trajets/{id} et rechargement. */
   deleteTrajet(id: number): void {
     if (!confirm('Supprimer ce trajet ?')) return;
     this.api.delete(`/admin/trajets/${id}`).subscribe({
@@ -236,12 +278,14 @@ export class GestionTrajetsAdminComponent implements OnInit {
     });
   }
 
+  /** Couleur du badge selon le statut : PLANIFIE = bleu, EN_COURS = vert, autre (TERMINE) = gris. */
   getStatutClass(s: string): string {
     if (s === 'PLANIFIE') return 'badge-info';
     if (s === 'EN_COURS') return 'badge-success';
     return 'badge-secondary';
   }
 
+  /** Texte lisible du statut : PLANIFIE → « Planifié », EN_COURS → « En cours », TERMINE → « Terminé ». */
   getStatutLabel(s: string): string {
     const m: Record<string, string> = { PLANIFIE: 'Planifié', EN_COURS: 'En cours', TERMINE: 'Terminé' };
     return m[s] || s;

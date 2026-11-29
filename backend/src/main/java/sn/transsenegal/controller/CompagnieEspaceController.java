@@ -21,6 +21,39 @@ import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.util.*;
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * L'espace complet d'une COMPAGNIE de transport (ex. « Trans Sénégal Express ») :
+ * tableau de bord (réservations, revenus), gestion de SES trajets, de SES véhicules,
+ * de SES chauffeurs, et liste des réservations payées sur ses trajets.
+ * RÈGLE D'OR de ce fichier : la compagnie est TOUJOURS celle du jeton JWT
+ * (getCurrentCompagnie()), jamais un identifiant envoyé par la page. Et avant de modifier
+ * ou supprimer un trajet, un véhicule ou un chauffeur, on vérifie qu'il appartient bien à
+ * cette compagnie (RG15, RG20, RG30). Une compagnie ne peut donc jamais toucher aux données
+ * d'une compagnie concurrente.
+ * Préfixe d'URL commun : /api/compagnie
+ * Rôle requis (SecurityConfig) : COMPAGNIE (règle /api/compagnie/**), sinon 403 (RG09).
+ * QUI L'APPELLE : features/compagnie/dashboard-compagnie, features/compagnie/gestion-trajets,
+ * features/compagnie/gestion-vehicules, features/compagnie/gestion-chauffeurs,
+ * features/compagnie/reservations-compagnie.
+ * DANS LE PARCOURS : après sa création par l'admin, la compagnie se connecte, ajoute ses
+ * bus, ses chauffeurs, puis crée ses trajets (ex. Dakar → Saint-Louis le 20/12 à 07:00).
+ * Les passagers peuvent alors les réserver ; la compagnie suit ensuite ses réservations et revenus.
+ *
+ * PETIT LEXIQUE :
+ * - Contrôleur : classe qui reçoit les requêtes HTTP envoyées par Angular et renvoie une réponse.
+ *   Ici il travaille directement avec les repositories (accès à la base) et TrajetDisponibiliteService.
+ * - Endpoint : une adresse d'API, ex. « POST /api/compagnie/trajets ».
+ * - @GetMapping / @PostMapping / @PutMapping / @DeleteMapping : lire / créer / modifier / supprimer.
+ * - @PathVariable : valeur prise dans l'URL (l'id de /api/compagnie/vehicules/4).
+ * - @RequestBody : le JSON du formulaire, lu ici comme un dictionnaire (Map) : body.get("prix")...
+ * - @Transactional : toutes les écritures de la méthode réussissent ensemble, ou sont toutes annulées.
+ * - ResponseEntity : la réponse (code HTTP + contenu). ResponseEntity<?> : le contenu peut
+ *   avoir plusieurs formes (succès ou message d'erreur).
+ * - Codes HTTP utilisés ici : 200 = OK, 400 = demande refusée (badRequest ou RuntimeException
+ *   transformée par GlobalExceptionHandler), 404 = introuvable (notFound, utilisé aussi quand
+ *   l'objet appartient à une autre compagnie), 409 = conflit (doublon ou objet déjà utilisé).
+ */
 @Slf4j
 @RestController
 @RequestMapping("/api/compagnie")
@@ -39,6 +72,9 @@ public class CompagnieEspaceController {
     private final TrajetDisponibiliteService trajetDisponibiliteService;
     private final PasswordEncoder passwordEncoder;
 
+    // Renvoie la compagnie connectée, à partir du jeton JWT (via AuthService.getCurrentUser).
+    // Toutes les méthodes de ce fichier commencent par là : c'est la base des contrôles de propriété.
+    // Si le compte connecté n'est pas une compagnie → exception → réponse 400.
     private Compagnie getCurrentCompagnie() {
         Utilisateur u = authService.getCurrentUser();
         if (u instanceof Compagnie c) {
@@ -49,8 +85,22 @@ public class CompagnieEspaceController {
 
     // ==================== DASHBOARD ====================
 
+    /*
+     * GET /api/compagnie/dashboard
+     * QUI L'APPELLE : features/compagnie/dashboard-compagnie, à l'ouverture.
+     * REÇOIT : rien ; la compagnie vient du jeton JWT.
+     * FAIT :
+     *   1. prend les réservations CONFIRMEE (payées) des trajets de CETTE compagnie ;
+     *   2. les compte mois par mois sur les 6 derniers mois (pour le graphique) ;
+     *   3. calcule les revenus = somme des transactions EFFECTUEE seulement (RG49), et compte
+     *      combien de paiements ont été faits par Wave et par Orange Money (RG44).
+     * RENVOIE : 200 + nom de la compagnie, email, nombre de trajets, de réservations,
+     *   revenus, nombre de véhicules, réservations par mois, répartition Wave / Orange Money.
+     * ERREURS : 403 si pas COMPAGNIE.
+     */
     @GetMapping("/dashboard")
     public ResponseEntity<?> dashboard() {
+        // La compagnie vient du jeton JWT : elle ne voit que ses propres chiffres
         Compagnie c = getCurrentCompagnie();
         List<Reservation> confirmees = reservationRepository.findByTrajet_Compagnie_Id(c.getId()).stream()
                 .filter(r -> r.getStatut() == StatutReservation.CONFIRMEE)
@@ -80,6 +130,7 @@ public class CompagnieEspaceController {
             else if (t.getMoyenPaiement() == MoyenPaiement.ORANGE_MONEY) orange++;
         }
 
+        // Assemblage de la réponse pour les cartes et graphiques du tableau de bord
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("nomCompagnie", c.getNomCompagnie());
         result.put("email", c.getEmail());
@@ -95,12 +146,27 @@ public class CompagnieEspaceController {
 
     // ==================== TRAJETS ====================
 
+    /*
+     * GET /api/compagnie/trajets
+     * QUI L'APPELLE : features/compagnie/gestion-trajets (tableau des trajets).
+     * REÇOIT : rien ; la compagnie vient du jeton JWT.
+     * FAIT :
+     *   1. lit uniquement les trajets de CETTE compagnie (RG30) ;
+     *   2. pour chacun, met d'abord le statut à jour selon l'heure (PLANIFIE → EN_COURS au
+     *      départ, → TERMINE après départ + durée, avec billets EXPIRE : RG33) ;
+     *   3. ajoute la date d'arrivée calculée (départ + durée), les gares, le véhicule, le
+     *      plan des places (chaque place réservée ou non) et le chauffeur.
+     * RENVOIE : 200 + la liste détaillée.
+     * ERREURS : 403 si pas COMPAGNIE.
+     */
     @GetMapping("/trajets")
     public ResponseEntity<List<Map<String, Object>>> getTrajets() {
         Compagnie c = getCurrentCompagnie();
+        // Seulement les trajets de la compagnie connectée
         List<Trajet> trajets = trajetRepository.findByCompagnie_Id(c.getId());
         List<Map<String, Object>> result = new ArrayList<>();
         for (Trajet t : trajets) {
+            // Mise à jour du statut selon l'heure actuelle (démarré ? terminé ?)
             trajetDisponibiliteService.actualiserStatut(t);
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("id", t.getId());
@@ -137,6 +203,7 @@ public class CompagnieEspaceController {
                 v.put("type", t.getVehicule().getType() != null ? t.getVehicule().getType().name() : null);
                 map.put("vehicule", v);
 
+                // Plan des places : on note les places prises (payées ou en cours de paiement)
                 Set<Long> reservedPlaceIds = new HashSet<>();
                 for (Reservation reservation : reservationRepository.findActiveByTrajetId(t.getId(),
                     StatutReservation.CONFIRMEE, StatutReservation.EN_ATTENTE, LocalDateTime.now())) {
@@ -166,6 +233,8 @@ public class CompagnieEspaceController {
         return ResponseEntity.ok(result);
     }
 
+    // Crée les places manquantes d'un véhicule (numérotées 1, 2, 3..., 4 places par rangée ;
+    // colonnes 1 et 4 = côté fenêtre), pour que le plan du bus soit toujours complet.
     private void ensurePlacesForVehicule(Vehicule vehicule) {
         List<Place> places = placeRepository.findByVehicule_IdOrderByRangeeAscColonneAsc(vehicule.getId());
         for (int i = places.size() + 1; i <= vehicule.getNbPlaces(); i++) {
@@ -179,6 +248,8 @@ public class CompagnieEspaceController {
         }
     }
 
+    // Statut montré à l'écran : un trajet encore PLANIFIE dont la date de départ est passée
+    // est affiché comme TERMINE.
     private String getStatutAffiche(Trajet trajet) {
         if (trajet.getDateDepart() != null
                 && trajet.getDateDepart().isBefore(LocalDateTime.now())
@@ -188,14 +259,37 @@ public class CompagnieEspaceController {
         return trajet.getStatut() != null ? trajet.getStatut().name() : "PLANIFIE";
     }
 
+    /*
+     * POST /api/compagnie/trajets
+     * QUI L'APPELLE : features/compagnie/gestion-trajets (formulaire « Nouveau trajet »).
+     * EXEMPLE : la compagnie Trans Sénégal Express crée le trajet Dakar → Saint-Louis,
+     *   départ le 20/12 à 07:00, durée 240 minutes, prix 5000 F, bus DK-1234-AB, chauffeur Moussa.
+     * REÇOIT : gareDepartId, gareArriveeId, dateDepart, dureeEstimee (minutes), prix,
+     *   vehiculeId, chauffeurId (facultatif).
+     * FAIT :
+     *   1. le trajet appartient d'office à la compagnie du jeton JWT et démarre PLANIFIE (RG31) ;
+     *   2. RG25 : gares, date, durée et prix sont obligatoires, et la durée doit être > 0 ;
+     *   3. RG26 / RG15 : le véhicule doit appartenir à CETTE compagnie ;
+     *   4. RG28 : le nombre de places du trajet = le nombre de places du véhicule ;
+     *   5. RG26 / RG20 : le chauffeur (s'il est choisi) doit appartenir à CETTE compagnie ;
+     *   6. RG21-23 et RG27 : permis valide, chauffeur disponible, chauffeur et véhicule sans
+     *      autre trajet non terminé (TrajetDisponibiliteService.verifierDisponibilite) ;
+     *   7. enregistrement.
+     * RENVOIE : 200 + { id, message : « Trajet créé avec succès » }.
+     * ERREURS : 400 (champ obligatoire manquant, durée <= 0, gare / véhicule / chauffeur
+     *   introuvable, véhicule ou chauffeur d'une autre compagnie, chauffeur ou véhicule déjà pris).
+     */
     @PostMapping("/trajets")
     @Transactional
     public ResponseEntity<?> createTrajet(@RequestBody Map<String, Object> body) {
+        // La compagnie propriétaire vient du jeton JWT, jamais du formulaire
         Compagnie c = getCurrentCompagnie();
         Trajet t = new Trajet();
         t.setCompagnie(c);
+        // RG31 : tout nouveau trajet est PLANIFIE
         t.setStatut(StatutTrajet.PLANIFIE);
 
+        // RG25 : champs obligatoires (gares, véhicule, date, durée > 0, prix)
         Long gareDepartId = requiredId(body, "gareDepartId", "La gare de départ est obligatoire");
         Long gareArriveeId = requiredId(body, "gareArriveeId", "La gare d'arrivée est obligatoire");
         Long vehiculeId = requiredId(body, "vehiculeId", "Le véhicule est obligatoire");
@@ -220,13 +314,17 @@ public class CompagnieEspaceController {
         }
         t.setPrix(BigDecimal.valueOf(Double.parseDouble(body.get("prix").toString())));
 
+        // RG26 / RG15 : on vérifie que ce véhicule appartient bien à la compagnie connectée,
+        // sinon 400 (impossible d'utiliser le bus d'une compagnie concurrente)
         Vehicule v = vehiculeRepository.findById(vehiculeId)
                 .orElseThrow(() -> new RuntimeException("Véhicule non trouvé"));
         if (v.getCompagnie() == null || !v.getCompagnie().getId().equals(c.getId())) {
             return ResponseEntity.badRequest().body(Map.of("message", "Ce véhicule n'appartient pas à votre compagnie"));
         }
         t.setVehicule(v);
+        // RG28 : nombre de places du trajet = nombre de places du véhicule
         t.setNbPlacesTotal(v.getNbPlaces());
+        // RG26 / RG20 : le chauffeur choisi (facultatif) doit lui aussi être de cette compagnie
         Long chauffeurId = null;
         if (body.containsKey("chauffeurId") && body.get("chauffeurId") != null && !body.get("chauffeurId").toString().isEmpty()) {
             chauffeurId = Long.valueOf(body.get("chauffeurId").toString());
@@ -237,6 +335,8 @@ public class CompagnieEspaceController {
             }
             t.setChauffeur(chauffeur);
         }
+        // RG21-23 (permis valide, chauffeur disponible, un seul trajet non terminé) et
+        // RG27 (véhicule sur un seul trajet non terminé) : exception → 400 si non respecté
         trajetDisponibiliteService.verifierDisponibilite(vehiculeId, chauffeurId, null);
 
         t = trajetRepository.save(t);
@@ -246,6 +346,7 @@ public class CompagnieEspaceController {
         return ResponseEntity.ok(result);
     }
 
+    // Petit outil : lit un identifiant obligatoire dans le JSON ; s'il est vide → erreur 400 avec le message donné
     private Long requiredId(Map<String, Object> body, String key, String message) {
         if (body.get(key) == null || body.get(key).toString().isBlank()) {
             throw new RuntimeException(message);
@@ -253,20 +354,42 @@ public class CompagnieEspaceController {
         return Long.valueOf(body.get(key).toString());
     }
 
+    /*
+     * PUT /api/compagnie/trajets/{id}
+     * QUI L'APPELLE : features/compagnie/gestion-trajets (bouton « Modifier »).
+     * REÇOIT : l'id du trajet dans l'URL + les champs à changer (seuls les champs présents
+     *   sont modifiés).
+     * FAIT :
+     *   1. RG30 : le trajet doit appartenir à la compagnie du jeton JWT, sinon 404 ;
+     *   2. RG29 : si le trajet a déjà au moins une réservation, il n'est plus modifiable (409),
+     *      pour ne pas changer l'horaire ou le bus d'un passager qui a déjà réservé ;
+     *   3. met à jour gares, date, durée (> 0, RG25), prix ;
+     *   4. véhicule : doit être de cette compagnie (RG26 / RG15) ; nombre de places recopié (RG28) ;
+     *   5. chauffeur : doit être de cette compagnie (RG26 / RG20) ; un champ vide retire le chauffeur ;
+     *   6. revérifie RG21-23 et RG27 (en ignorant ce trajet lui-même) puis enregistre.
+     * RENVOIE : 200 + { id, message : « Trajet modifié » }.
+     * ERREURS : 404 (trajet d'une autre compagnie), 409 (trajet déjà réservé), 400 (durée <= 0,
+     *   élément introuvable, véhicule obligatoire, véhicule ou chauffeur d'une autre compagnie,
+     *   disponibilité non respectée).
+     */
     @PutMapping("/trajets/{id}")
     @Transactional
     public ResponseEntity<?> updateTrajet(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         Compagnie c = getCurrentCompagnie();
+        // RG30 : on vérifie que ce trajet appartient bien à la compagnie connectée ;
+        // sinon on répond 404, comme s'il n'existait pas (on ne dévoile rien des autres compagnies)
         Trajet t = trajetRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Trajet non trouvé"));
         if (t.getCompagnie() == null || !t.getCompagnie().getId().equals(c.getId())) {
             return ResponseEntity.notFound().build();
         }
+        // RG29 : un trajet qui a déjà des réservations ne peut plus être modifié par la compagnie
         if (reservationRepository.countByTrajetId(id) > 0) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
                     .body(Map.of("message", "Ce trajet possède déjà des réservations et ne peut plus être modifié"));
         }
 
+        // Mise à jour champ par champ : seuls les champs envoyés par le formulaire sont changés
         if (body.containsKey("gareDepartId") && body.get("gareDepartId") != null && !body.get("gareDepartId").toString().isEmpty()) {
             Long gid = Long.valueOf(body.get("gareDepartId").toString());
             Gare gare = gareRepository.findById(gid)
@@ -284,6 +407,7 @@ public class CompagnieEspaceController {
             t.setDateDepart(dateDepart);
             t.setHeureDepart(dateDepart.toLocalTime());
         }
+        // RG25 : la durée doit rester supérieure à zéro
         if (body.containsKey("dureeEstimee") && body.get("dureeEstimee") != null) {
             int dureeEstimee = Integer.parseInt(body.get("dureeEstimee").toString());
             if (dureeEstimee <= 0) throw new RuntimeException("La durée estimée doit être supérieure à zéro");
@@ -292,6 +416,7 @@ public class CompagnieEspaceController {
         if (body.containsKey("prix")) {
             t.setPrix(BigDecimal.valueOf(Double.parseDouble(body.get("prix").toString())));
         }
+        // RG26 / RG15 : nouveau véhicule seulement s'il appartient à la compagnie connectée ; RG28 : places recopiées
         if (body.containsKey("vehiculeId") && body.get("vehiculeId") != null && !body.get("vehiculeId").toString().isEmpty()) {
             Long vid = Long.valueOf(body.get("vehiculeId").toString());
             Vehicule v = vehiculeRepository.findById(vid)
@@ -304,6 +429,8 @@ public class CompagnieEspaceController {
         } else if (body.containsKey("vehiculeId")) {
             return ResponseEntity.badRequest().body(Map.of("message", "Le véhicule est obligatoire"));
         }
+        // RG26 / RG20 : nouveau chauffeur seulement s'il appartient à la compagnie connectée ;
+        // si le champ chauffeur est envoyé vide, le trajet n'a plus de chauffeur
         if (body.containsKey("chauffeurId") && body.get("chauffeurId") != null && !body.get("chauffeurId").toString().isEmpty()) {
             Long cid = Long.valueOf(body.get("chauffeurId").toString());
             Chauffeur chauffeur = chauffeurRepository.findById(cid)
@@ -316,6 +443,7 @@ public class CompagnieEspaceController {
             t.setChauffeur(null);
         }
 
+        // RG21-23 et RG27 revérifiées ; le dernier paramètre (id) exclut ce trajet du contrôle
         trajetDisponibiliteService.verifierDisponibilite(
             t.getVehicule().getId(), t.getChauffeur() != null ? t.getChauffeur().getId() : null, id);
 
@@ -326,6 +454,14 @@ public class CompagnieEspaceController {
         return ResponseEntity.ok(result);
     }
 
+    /*
+     * DELETE /api/compagnie/trajets/{id}
+     * QUI L'APPELLE : features/compagnie/gestion-trajets (bouton « Supprimer »).
+     * FAIT : RG30 → le trajet doit appartenir à la compagnie du jeton JWT, sinon 404 ;
+     *   puis il est supprimé.
+     * RENVOIE : 200 + { message : « Trajet supprimé » }.
+     * ERREURS : 404 (trajet d'une autre compagnie), 400 (trajet introuvable).
+     */
     @DeleteMapping("/trajets/{id}")
     public ResponseEntity<?> deleteTrajet(@PathVariable Long id) {
         // Une compagnie ne peut supprimer que ses propres trajets
@@ -341,8 +477,19 @@ public class CompagnieEspaceController {
 
     // ==================== VEHICULES ====================
 
+    /*
+     * GET /api/compagnie/vehicules
+     * QUI L'APPELLE : features/compagnie/gestion-vehicules (tableau) et
+     *   features/compagnie/gestion-trajets (liste déroulante des véhicules).
+     * REÇOIT : rien ; la compagnie vient du jeton JWT.
+     * FAIT : RG15 → lit uniquement les véhicules de CETTE compagnie. Pour chacun, calcule
+     *   sa disponibilité : « Disponible », « Déjà affecté » (trajet à venir) ou « En cours »
+     *   (trajet démarré), et ajoute le chauffeur du trajet en cours ou à venir.
+     * RENVOIE : 200 + la liste.
+     */
     @GetMapping("/vehicules")
     public ResponseEntity<List<Map<String, Object>>> getVehicules() {
+        // RG15 : seulement les véhicules de la compagnie connectée
         Compagnie c = getCurrentCompagnie();
         List<Vehicule> vehicules = vehiculeRepository.findByCompagnie_Id(c.getId());
         List<Map<String, Object>> result = new ArrayList<>();
@@ -355,6 +502,7 @@ public class CompagnieEspaceController {
             map.put("nbPlaces", v.getNbPlaces());
             map.put("type", v.getType() != null ? v.getType().name() : "BUS");
             map.put("annee", v.getAnnee());
+            // Disponibilité : le véhicule a-t-il un trajet non terminé ? (même logique que RG27)
             String statut = trajetDisponibiliteService.findAffectationVehicule(v.getId(), null)
                     .map(trajetDisponibiliteService::statutAffectation).orElse("Disponible");
             map.put("statutDisponibilite", statut);
@@ -376,6 +524,18 @@ public class CompagnieEspaceController {
         return ResponseEntity.ok(result);
     }
 
+    /*
+     * POST /api/compagnie/vehicules
+     * QUI L'APPELLE : features/compagnie/gestion-vehicules (formulaire « Ajouter », et import
+     *   de plusieurs véhicules envoyés un par un).
+     * REÇOIT : immatriculation, marque, modèle, nbPlaces, type (BUS...), année.
+     * FAIT :
+     *   1. l'immatriculation est obligatoire ;
+     *   2. RG14 : elle doit être unique dans toute la plateforme (ex. DK-1234-AB), sinon 409 ;
+     *   3. le véhicule est rattaché d'office à la compagnie du jeton JWT (RG15), puis enregistré.
+     * RENVOIE : 200 + { id, message : « Véhicule créé » }.
+     * ERREURS : 400 (immatriculation vide, valeur incorrecte), 409 (immatriculation déjà utilisée).
+     */
     @PostMapping("/vehicules")
     public ResponseEntity<?> createVehicule(@RequestBody Map<String, Object> body) {
         Compagnie c = getCurrentCompagnie();
@@ -385,11 +545,13 @@ public class CompagnieEspaceController {
         if (immatriculation.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("message", "L'immatriculation est obligatoire"));
         }
+        // RG14 : immatriculation unique, sinon 409 (conflit)
         if (vehiculeRepository.existsByImmatriculation(immatriculation)) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
                     .body(Map.of("message", "Cette immatriculation est déjà utilisée"));
         }
 
+        // RG15 : le véhicule appartient à la compagnie connectée (jeton JWT)
         Vehicule v = new Vehicule();
         v.setCompagnie(c);
         v.setImmatriculation(immatriculation);
@@ -409,9 +571,22 @@ public class CompagnieEspaceController {
         return ResponseEntity.ok(result);
     }
 
+    /*
+     * PUT /api/compagnie/vehicules/{id}
+     * QUI L'APPELLE : features/compagnie/gestion-vehicules (bouton « Modifier »).
+     * REÇOIT : l'id dans l'URL + les champs à changer.
+     * FAIT :
+     *   1. RG15 : le véhicule doit appartenir à la compagnie du jeton JWT, sinon 404 ;
+     *   2. RG14 : si l'immatriculation change, la nouvelle ne doit pas être déjà utilisée (409) ;
+     *   3. change seulement les champs présents, puis enregistre.
+     * RENVOIE : 200 + { id, message : « Véhicule modifié » }.
+     * ERREURS : 404 (véhicule d'une autre compagnie), 409 (immatriculation déjà utilisée),
+     *   400 (immatriculation vide, véhicule introuvable).
+     */
     @PutMapping("/vehicules/{id}")
     public ResponseEntity<?> updateVehicule(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         Compagnie c = getCurrentCompagnie();
+        // RG15 : on vérifie que ce véhicule appartient bien à la compagnie connectée, sinon 404
         Vehicule v = vehiculeRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Véhicule non trouvé"));
         if (v.getCompagnie() == null || !v.getCompagnie().getId().equals(c.getId())) {
@@ -422,6 +597,7 @@ public class CompagnieEspaceController {
             if (immatriculation.isBlank()) {
                 return ResponseEntity.badRequest().body(Map.of("message", "L'immatriculation est obligatoire"));
             }
+            // RG14 : contrôle de doublon seulement si l'immatriculation a vraiment changé
             if (!immatriculation.equals(v.getImmatriculation())
                     && vehiculeRepository.existsByImmatriculation(immatriculation)) {
                 return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
@@ -442,9 +618,21 @@ public class CompagnieEspaceController {
         return ResponseEntity.ok(Map.of("id", v.getId(), "message", "Véhicule modifié"));
     }
 
+    /*
+     * DELETE /api/compagnie/vehicules/{id}
+     * QUI L'APPELLE : features/compagnie/gestion-vehicules (bouton « Supprimer »).
+     * FAIT :
+     *   1. RG15 : le véhicule doit appartenir à la compagnie du jeton JWT, sinon 404 ;
+     *   2. RG18 : s'il est affecté à au moins un trajet (passé ou futur), suppression refusée (409),
+     *      pour ne pas casser l'historique des trajets et des billets ;
+     *   3. sinon il est supprimé.
+     * RENVOIE : 200 + { message : « Véhicule supprimé » }.
+     * ERREURS : 404 (véhicule d'une autre compagnie), 409 (véhicule affecté), 400 (introuvable).
+     */
     @DeleteMapping("/vehicules/{id}")
     public ResponseEntity<?> deleteVehicule(@PathVariable Long id) {
         Compagnie c = getCurrentCompagnie();
+        // RG15 : contrôle de propriété, puis RG18 : véhicule affecté à un trajet = non supprimable
         Vehicule vehicule = vehiculeRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Véhicule non trouvé"));
         if (vehicule.getCompagnie() == null || !vehicule.getCompagnie().getId().equals(c.getId())) {
@@ -460,8 +648,19 @@ public class CompagnieEspaceController {
 
     // ==================== CHAUFFEURS ====================
 
+    /*
+     * GET /api/compagnie/chauffeurs
+     * QUI L'APPELLE : features/compagnie/gestion-chauffeurs (tableau) et
+     *   features/compagnie/gestion-trajets (liste déroulante des chauffeurs).
+     * REÇOIT : rien ; la compagnie vient du jeton JWT.
+     * FAIT : RG20 → lit uniquement les chauffeurs de CETTE compagnie. Pour chacun, calcule
+     *   son statut : « En cours » / « Déjà affecté » s'il a un trajet non terminé (RG23),
+     *   sinon « Permis expiré » (RG21), sinon « Disponible » ou « Indisponible » (RG22).
+     * RENVOIE : 200 + la liste (nom, téléphone, adresse, permis, email, statut).
+     */
     @GetMapping("/chauffeurs")
     public ResponseEntity<List<Map<String, Object>>> getChauffeurs() {
+        // RG20 : seulement les chauffeurs de la compagnie connectée
         Compagnie c = getCurrentCompagnie();
         List<Chauffeur> chauffeurs = chauffeurRepository.findByCompagnie_Id(c.getId());
         List<Map<String, Object>> result = new ArrayList<>();
@@ -486,9 +685,27 @@ public class CompagnieEspaceController {
         return ResponseEntity.ok(result);
     }
 
+    /*
+     * POST /api/compagnie/chauffeurs
+     * QUI L'APPELLE : features/compagnie/gestion-chauffeurs (formulaire « Ajouter un chauffeur »).
+     * REÇOIT : nom, prénom, téléphone, email, numéro de permis (obligatoires), adresse,
+     *   date d'expiration du permis, disponible, mot de passe (facultatifs).
+     * FAIT :
+     *   1. RG05 / RG20 : c'est la compagnie qui crée le compte de SON chauffeur ; il est
+     *      rattaché d'office à la compagnie du jeton JWT ;
+     *   2. vérifie les champs obligatoires ;
+     *   3. mot de passe chiffré ; s'il n'est pas fourni, mot de passe par défaut « Chauffeur@123 » ;
+     *   4. rôle CHAUFFEUR, compte actif ;
+     *   5. refuse un email (RG02), un téléphone (RG03) ou un numéro de permis (RG19) déjà
+     *      utilisé par un autre chauffeur (409) ;
+     *   6. enregistre.
+     * RENVOIE : 200 + { id, message : « Chauffeur créé » }.
+     * ERREURS : 400 (champ obligatoire manquant), 409 (email, téléphone ou permis en double).
+     */
     @PostMapping("/chauffeurs")
     public ResponseEntity<?> createChauffeur(@RequestBody Map<String, Object> body) {
         Compagnie c = getCurrentCompagnie();
+        // RG05 / RG20 : le chauffeur est créé par sa compagnie et lui appartient
         Chauffeur ch = new Chauffeur();
         ch.setCompagnie(c);
         ch.setNom(requiredChauffeurField(body, "nom", "Le nom est obligatoire"));
@@ -500,10 +717,12 @@ public class CompagnieEspaceController {
         ch.setNumeroPermis(requiredChauffeurField(body, "numeroPermis", "Le numéro de permis est obligatoire"));
         String dateExpiration = optionalString(body, "dateExpirationPermis");
         if (dateExpiration != null) ch.setDateExpirationPermis(LocalDate.parse(dateExpiration));
+        // Mot de passe toujours chiffré (BCrypt) ; valeur par défaut si la compagnie n'en donne pas
         String motDePasse = optionalString(body, "motDePasse");
         ch.setMotDePasse(passwordEncoder.encode(motDePasse != null ? motDePasse : "Chauffeur@123"));
         ch.setRole(sn.transsenegal.enums.Role.CHAUFFEUR);
         ch.setActif(true);
+        // Doublons refusés avec 409 : RG02 (email), RG03 (téléphone), RG19 (numéro de permis)
         if (chauffeurRepository.existsByEmail(ch.getEmail())) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
                     .body(Map.of("message", "Un chauffeur avec cet email existe déjà"));
@@ -520,6 +739,7 @@ public class CompagnieEspaceController {
         return ResponseEntity.ok(Map.of("id", ch.getId(), "message", "Chauffeur créé"));
     }
 
+    // Petits outils de lecture du JSON : champ obligatoire (sinon erreur 400) / champ facultatif (null si vide)
     private String requiredChauffeurField(Map<String, Object> body, String key, String message) {
         String value = optionalString(body, key);
         if (value == null) throw new RuntimeException(message);
@@ -532,8 +752,20 @@ public class CompagnieEspaceController {
         return value.toString().trim();
     }
 
+    /*
+     * PUT /api/compagnie/chauffeurs/{id}
+     * QUI L'APPELLE : features/compagnie/gestion-chauffeurs (bouton « Modifier » et bascule
+     *   disponible / indisponible).
+     * REÇOIT : l'id dans l'URL + les champs à changer.
+     * FAIT : RG20 → le chauffeur doit appartenir à la compagnie du jeton JWT, sinon 404 ;
+     *   puis change seulement les champs présents (nom, téléphone, adresse, email, permis,
+     *   date d'expiration, disponible) et enregistre.
+     * RENVOIE : 200 + { id, message : « Chauffeur modifié » }.
+     * ERREURS : 404 (chauffeur d'une autre compagnie), 400 (chauffeur introuvable).
+     */
     @PutMapping("/chauffeurs/{id}")
     public ResponseEntity<?> updateChauffeur(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        // RG20 : contrôle de propriété (null = chauffeur d'une autre compagnie → 404)
         Chauffeur ch = chauffeurDeLaCompagnie(id);
         if (ch == null) return ResponseEntity.notFound().build();
         if (body.containsKey("nom")) ch.setNom(body.get("nom").toString());
@@ -551,14 +783,24 @@ public class CompagnieEspaceController {
         return ResponseEntity.ok(Map.of("id", ch.getId(), "message", "Chauffeur modifié"));
     }
 
+    /*
+     * DELETE /api/compagnie/chauffeurs/{id}
+     * QUI L'APPELLE : features/compagnie/gestion-chauffeurs (bouton « Supprimer »).
+     * FAIT : RG20 → le chauffeur doit appartenir à la compagnie du jeton JWT, sinon 404 ;
+     *   puis il est supprimé.
+     * RENVOIE : 200 + { message : « Chauffeur supprimé » }.
+     * ERREURS : 404 (chauffeur d'une autre compagnie), 400 (chauffeur introuvable).
+     */
     @DeleteMapping("/chauffeurs/{id}")
     public ResponseEntity<?> deleteChauffeur(@PathVariable Long id) {
+        // RG20 : contrôle de propriété avant suppression
         Chauffeur ch = chauffeurDeLaCompagnie(id);
         if (ch == null) return ResponseEntity.notFound().build();
         chauffeurRepository.delete(ch);
         return ResponseEntity.ok(Map.of("message", "Chauffeur supprimé"));
     }
 
+    // RG20 en un seul endroit : utilisée par la modification et la suppression d'un chauffeur.
     // Chauffeur de la compagnie connectée, ou null s'il appartient à une autre compagnie
     private Chauffeur chauffeurDeLaCompagnie(Long id) {
         Compagnie c = getCurrentCompagnie();
@@ -569,6 +811,16 @@ public class CompagnieEspaceController {
 
     // ==================== RESERVATIONS ====================
 
+    /*
+     * GET /api/compagnie/reservations
+     * QUI L'APPELLE : features/compagnie/reservations-compagnie (liste des réservations) et
+     *   features/compagnie/dashboard-compagnie (dernières réservations).
+     * REÇOIT : rien ; la compagnie vient du jeton JWT.
+     * FAIT : lit les réservations des trajets de CETTE compagnie uniquement, garde seulement
+     *   celles qui sont CONFIRMEE (payées), et les met en forme : code, passager, téléphone,
+     *   trajet (ex. « Dakar → Saint-Louis »), date, prix, montant, numéro de place.
+     * RENVOIE : 200 + la liste.
+     */
     @GetMapping("/reservations")
     public ResponseEntity<List<Map<String, Object>>> getReservations() {
         Compagnie c = getCurrentCompagnie();
@@ -608,6 +860,8 @@ public class CompagnieEspaceController {
         return ResponseEntity.ok(result);
     }
 
+    // Utilisé par GET /api/compagnie/vehicules : trouve le premier trajet non terminé (avec un
+    // chauffeur) de ce véhicule, pour afficher « qui conduit ce bus en ce moment ».
     private Optional<Trajet> trajetPourAfficherSurVehicule(Long vehiculeId) {
         // Seul le chauffeur d'un trajet en cours ou à venir est affiché : un trajet terminé libère le chauffeur
         return trajetRepository.findByVehicule_IdOrderByDateDepartAsc(vehiculeId).stream()

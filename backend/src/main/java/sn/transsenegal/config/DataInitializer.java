@@ -12,6 +12,15 @@ import sn.transsenegal.enums.StatutTrajet;
 import sn.transsenegal.enums.TypeVehicule;
 import sn.transsenegal.repository.*;
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Remplit une base VIDE avec des données de démonstration, pour pouvoir tester
+ * l'application tout de suite : 1 administrateur, 3 gares (Dakar, Saint-Louis, Thiès),
+ * 1 compagnie, 2 véhicules, 1 trajet Dakar -> Saint-Louis (DK-SL-001) et 50 places.
+ * @Profile("dev") : ce code ne tourne qu'en développement (profil par défaut dans
+ * application.yml), jamais en production.
+ * QUI L'UTILISE : Spring Boot l'exécute automatiquement au démarrage (CommandLineRunner).
+ */
 @Slf4j
 @Component
 @Profile("dev")
@@ -27,6 +36,8 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        // S'il existe déjà au moins un utilisateur, la base n'est pas vide :
+        // on ne recrée rien (sinon on aurait des doublons à chaque redémarrage).
         if (utilisateurRepository.count() > 0) {
             log.info("Données déjà initialisées, skip...");
             return;
@@ -35,6 +46,9 @@ public class DataInitializer implements CommandLineRunner {
         log.info("=== Initialisation des données ===");
 
         // Admin
+        // Le mot de passe "admin123" est haché avec BCrypt avant d'être enregistré.
+        // save() sur un Administrateur écrit une ligne dans "utilisateurs" ET une dans
+        // la table de la sous-classe (héritage JOINED, voir l'entité Utilisateur).
         Administrateur admin = new Administrateur();
         admin.setNom("Admin");
         admin.setPrenom("Système");
@@ -48,6 +62,8 @@ public class DataInitializer implements CommandLineRunner {
         log.info("Admin créé: {}", admin.getEmail());
 
         // Gares
+        // Sur une base neuve, PostgreSQL leur donne les id 1, 2 et 3 dans cet ordre.
+        // Latitude / longitude : position sur la carte.
         Gare gare1 = new Gare();
         gare1.setNom("Gare de Dakar");
         gare1.setVille("Dakar");
@@ -91,6 +107,8 @@ public class DataInitializer implements CommandLineRunner {
         log.info("Compagnie créée: {}", compagnie.getNomCompagnie());
 
         // Véhicules
+        // setCompagnie(...) remplit la clé étrangère vehicules.compagnie_id :
+        // les deux bus appartiennent à la compagnie créée juste au-dessus.
         Vehicule bus1 = new Vehicule();
         bus1.setImmatriculation("DK-1234-A");
         bus1.setMarque("Mercedes");
@@ -114,6 +132,9 @@ public class DataInitializer implements CommandLineRunner {
         log.info("{} véhicules créés", vehiculeRepository.count());
 
         // Trajet
+        // Le trajet DK-SL-001 part demain, coûte 5000 FCFA, et pointe vers 4 autres lignes :
+        // gare de départ (Dakar), gare d'arrivée (Saint-Louis), véhicule bus1 et la compagnie.
+        // Aucun chauffeur n'est affecté ici : la colonne chauffeur_id reste NULL.
         Trajet trajet = new Trajet();
         trajet.setCode("DK-SL-001");
         trajet.setDateDepart(java.time.LocalDateTime.now().plusDays(1));
@@ -128,6 +149,8 @@ public class DataInitializer implements CommandLineRunner {
         log.info("Trajet créé: {}", trajet.getCode());
 
         // Places
+        // Les sièges appartiennent au VÉHICULE (pas au trajet) : 50 places numérotées
+        // "1" à "50" pour bus1 seulement. Le bus2 n'a pas de places créées ici.
         for (int i = 1; i <= 50; i++) {
             Place place = new Place();
             place.setNumero(String.valueOf(i));

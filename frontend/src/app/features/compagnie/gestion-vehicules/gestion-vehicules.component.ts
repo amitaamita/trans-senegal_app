@@ -10,16 +10,45 @@ import {
   getRecommendedSpecs
 } from '../../../core/constants/vehicule-data';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * C'est l'écran « Gestion des véhicules » de la compagnie, à l'adresse /compagnie/vehicules (rôle COMPAGNIE).
+ * La compagnie y voit sa flotte sous forme de cartes (immatriculation, marque, modèle, places, année,
+ * chauffeur actuellement affecté), peut chercher un véhicule, en ajouter un ou plusieurs d'un coup,
+ * en modifier un ou en supprimer un.
+ * Exemple : la compagnie ajoute le bus DK-1234-A, marque Mercedes, 30 places, type Bus, année 2020.
+ * APPELLE LE SERVEUR :
+ *   GET    /api/compagnie/vehicules        → la liste des véhicules de la compagnie
+ *   POST   /api/compagnie/vehicules        → créer un véhicule (une requête par véhicule)
+ *   PUT    /api/compagnie/vehicules/{id}   → modifier un véhicule
+ *   DELETE /api/compagnie/vehicules/{id}   → supprimer un véhicule
+ * DANS LE PARCOURS : c'est l'une des premières choses que fait la compagnie, car il faut un véhicule
+ * pour créer un trajet (le nombre de places du trajet vient du véhicule).
+ * Le serveur a le dernier mot : il refuse une immatriculation vide ou déjà utilisée, et refuse de supprimer
+ * un véhicule affecté à un ou plusieurs trajets.
+ * Les listes de marques et de modèles viennent du fichier core/constants/vehicule-data
+ * (MARQUES_VEHICULES) ; il propose aussi un nombre de places et un type conseillés pour chaque modèle.
+ */
+
+// Forme d'un véhicule reçu du serveur (chauffeur = celui du trajet auquel le véhicule est affecté, s'il y en a un).
 interface Vehicule {
   id: number; immatriculation: string; marque: string; modele: string;
   nbPlaces: number; type: string; annee: number;
   chauffeur?: { prenom: string; nom: string; telephone?: string; adresse?: string; trajetCode?: string; };
 }
 
+/*
+ * @Component : déclare un « composant » Angular, c'est-à-dire un morceau d'écran qui regroupe
+ * un gabarit HTML (ce qu'on voit), des styles et une classe TypeScript (la logique).
+ */
 @Component({
   selector: 'app-gestion-vehicules',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule],
+  // Gabarit HTML inline : la recherche, la grille de cartes véhicules (boutons Modifier / Supprimer)
+  // et la fenêtre du formulaire. En modification, un seul formulaire (form) ; en création, une ou
+  // plusieurs lignes (rows). Pour la marque et le modèle, on choisit dans une liste ou « Autre… »,
+  // ce qui fait apparaître un champ texte libre (marqueCustom / modeleCustom).
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -319,8 +348,11 @@ export class GestionVehiculesComponent implements OnInit {
   private fb = inject(FormBuilder);
   private notify = inject(NotificationService);
 
+  // Liste des marques connues (chacune avec ses modèles), affichée dans la liste déroulante « Marque ».
   marquesList = MARQUES_VEHICULES;
 
+  // signal() : variable « réactive » ; quand on change sa valeur avec .set(), Angular met l'écran à jour tout seul.
+  // loading = chargement en cours ; saving = enregistrement en cours ; vehicules = la flotte reçue du serveur.
   loading = signal(true);
   saving = signal(false);
   vehicules = signal<Vehicule[]>([]);
@@ -328,23 +360,34 @@ export class GestionVehiculesComponent implements OnInit {
   showModal = false;
   editId: number | null = null;
 
+  // FormGroup : un formulaire « réactif » décrit en TypeScript. « form » sert à la MODIFICATION d'un véhicule.
+  // FormArray (rows) : une liste de formulaires, un par véhicule à CRÉER (bouton « + Ajouter un autre véhicule »).
   form: FormGroup = this.createVehicleGroup();
   rows = this.fb.array([this.createVehicleGroup()]);
 
+  // ngOnInit : appelée automatiquement par Angular une fois, à l'ouverture de l'écran → on charge la flotte.
   ngOnInit(): void {
     this.reload();
   }
 
+  // Petite aide pour le gabarit : indique à TypeScript qu'une ligne du FormArray est bien un FormGroup.
   asFormGroup(control: any): FormGroup {
     return control as FormGroup;
   }
 
+  // Renvoie les modèles connus d'une marque, pour remplir la liste « Modèle » (vide si « Autre marque »).
   getModelesForMarque(marqueNom?: string | null): string[] {
     if (!marqueNom || marqueNom === 'AUTRE') return [];
     const found = this.marquesList.find(m => m.nom === marqueNom);
     return found ? found.modeles : [];
   }
 
+  /*
+   * Appelée quand on change la marque dans la liste déroulante.
+   * - « Autre marque » : on vide les champs libres et on passe le modèle en « Autre » (saisie libre).
+   * - Marque connue : si le modèle actuel n'appartient pas à cette marque, on choisit son premier modèle ;
+   *   puis on propose automatiquement le nombre de places et le type conseillés (suggestSpecs).
+   */
   onMarqueChange(group: FormGroup): void {
     const marque = group.get('marqueSelect')?.value;
     if (marque === 'AUTRE') {
@@ -368,6 +411,8 @@ export class GestionVehiculesComponent implements OnInit {
     }
   }
 
+  // Appelée quand on change le modèle : « Autre » vide le champ libre ; un modèle connu
+  // pré-remplit le nombre de places et le type conseillés.
   onModeleChange(group: FormGroup): void {
     const marque = group.get('marqueSelect')?.value;
     const modele = group.get('modeleSelect')?.value;
@@ -379,6 +424,8 @@ export class GestionVehiculesComponent implements OnInit {
     }
   }
 
+  // Va chercher dans vehicule-data les caractéristiques conseillées (places, type) d'un modèle
+  // et les met dans le formulaire. L'utilisateur peut ensuite les corriger à la main.
   private suggestSpecs(group: FormGroup, marque: string, modele: string): void {
     const specs = getRecommendedSpecs(marque, modele);
     if (specs) {
@@ -389,6 +436,13 @@ export class GestionVehiculesComponent implements OnInit {
     }
   }
 
+  /*
+   * Fabrique le formulaire d'un véhicule.
+   * - Sans « initial » : formulaire vide (par défaut 19 places, type Minibus, année en cours).
+   * - Avec « initial » (modification) : on pré-remplit. Si la marque/le modèle enregistrés existent dans la liste
+   *   connue, on les sélectionne ; sinon on choisit « Autre » et on met le texte dans le champ libre.
+   * Validators.required = champ obligatoire ; Validators.min(1) = au moins 1 place.
+   */
   private createVehicleGroup(initial?: Partial<Vehicule>): FormGroup {
     const anneeCourante = new Date().getFullYear();
     let defaultMarqueSelect = '';
@@ -427,6 +481,7 @@ export class GestionVehiculesComponent implements OnInit {
     });
   }
 
+  // Ajout / suppression d'une ligne dans le formulaire de création en lot.
   private createRow(): FormGroup {
     return this.createVehicleGroup();
   }
@@ -439,6 +494,8 @@ export class GestionVehiculesComponent implements OnInit {
     this.rows.removeAt(index);
   }
 
+  // Ouvre la fenêtre : « Ajouter un véhicule » (sans paramètre, une ligne vide)
+  // ou « Modifier » sur une carte (formulaire pré-rempli avec le véhicule v).
   openModal(v?: Vehicule): void {
     this.editId = v?.id || null;
     if (v) {
@@ -449,11 +506,17 @@ export class GestionVehiculesComponent implements OnInit {
     this.showModal = true;
   }
 
+  // Ferme la fenêtre du formulaire.
   closeModal(): void {
     this.showModal = false;
     this.editId = null;
   }
 
+  /*
+   * Vérifie à la main qu'un formulaire véhicule est complet : immatriculation non vide, marque choisie
+   * (et texte rempli si « Autre »), modèle choisi (ou texte si « Autre »), au moins 1 place, un type.
+   * Sert à activer ou griser le bouton Créer/Modifier. isRowsValid fait la même vérification pour toutes les lignes.
+   */
   isGroupValid(group: FormGroup): boolean {
     if (!group) return false;
     const immat = (group.get('immatriculation')?.value || '').trim();
@@ -488,6 +551,11 @@ export class GestionVehiculesComponent implements OnInit {
     return this.rows.controls.every(row => this.isGroupValid(row as FormGroup));
   }
 
+  /*
+   * Transforme le formulaire en données à envoyer au serveur :
+   * prend la marque/le modèle de la liste ou du champ libre, met l'immatriculation en majuscules
+   * (ex. « dk-1234-a » → « DK-1234-A ») et met des valeurs par défaut si un champ est vide.
+   */
   private getResolvedVehicleData(group: FormGroup): any {
     const val = group.value;
     const marque = val.marqueSelect === 'AUTRE'
@@ -508,6 +576,8 @@ export class GestionVehiculesComponent implements OnInit {
     };
   }
 
+  // Recherche dans le navigateur : garde les véhicules dont l'immatriculation, la marque, le modèle,
+  // le type, l'année ou le nombre de places contient le texte tapé. Appelée par le gabarit à chaque affichage.
   filteredVehicules(): Vehicule[] {
     const query = (this.searchCtrl.value || '').trim().toLocaleLowerCase();
     if (!query) return this.vehicules();
@@ -517,6 +587,13 @@ export class GestionVehiculesComponent implements OnInit {
     );
   }
 
+  /*
+   * Appelée par le bouton « Créer » / « Modifier ».
+   * - Modification : PUT /api/compagnie/vehicules/{id}. L'appel renvoie un Observable ; subscribe() dit quoi faire
+   *   de la réponse : succès → on ferme, on recharge, « Véhicule modifié avec succès » ;
+   *   erreur → message du serveur (ex. « Cette immatriculation est déjà utilisée »).
+   * - Création : on prépare les données de chaque ligne puis on les envoie une par une avec saveBatch.
+   */
   save(): void {
     if (this.editId) {
       if (!this.isGroupValid(this.form)) {
@@ -550,6 +627,11 @@ export class GestionVehiculesComponent implements OnInit {
     this.saveBatch(items, 0, []);
   }
 
+  /*
+   * Envoie les véhicules à créer L'UN APRÈS L'AUTRE (POST /api/compagnie/vehicules) :
+   * quand la réponse du véhicule n° index arrive (succès ou erreur), la méthode se rappelle elle-même
+   * pour le suivant (index + 1). Les erreurs sont collectées. Quand tout est envoyé → finishBatch.
+   */
   private saveBatch(items: any[], index: number, errors: string[]): void {
     if (index >= items.length) {
       this.finishBatch(items.length, errors);
@@ -562,6 +644,8 @@ export class GestionVehiculesComponent implements OnInit {
     });
   }
 
+  // Bilan de la création en lot : on ferme la fenêtre, on recharge la flotte et on affiche
+  // soit « 2 véhicule(s) créé(s) avec succès », soit un avertissement avec le nombre d'échecs et la première erreur.
   private finishBatch(total: number, errors: string[]): void {
     this.saving.set(false);
     this.closeModal();
@@ -574,10 +658,13 @@ export class GestionVehiculesComponent implements OnInit {
     }
   }
 
+  // Message d'erreur du serveur, ou un message générique s'il n'y en a pas.
   private getErrorMessage(error: any): string {
     return error?.error?.message || "Erreur lors de l'enregistrement du véhicule";
   }
 
+  // Clic sur la corbeille : confirmation, puis DELETE /api/compagnie/vehicules/{id}.
+  // Le serveur refuse si le véhicule est utilisé par un trajet ; son message est alors affiché.
   deleteVehicule(id: number): void {
     if (!confirm('Supprimer ce véhicule ?')) return;
     this.api.delete(`/compagnie/vehicules/${id}`).subscribe({
@@ -586,6 +673,7 @@ export class GestionVehiculesComponent implements OnInit {
     });
   }
 
+  // Recharge la flotte depuis le serveur (GET /api/compagnie/vehicules) : au chargement et après chaque changement.
   private reload(): void {
     this.api.get<Vehicule[]>('/compagnie/vehicules').subscribe({
       next: (d) => { this.vehicules.set(d || []); this.loading.set(false); },
@@ -593,6 +681,7 @@ export class GestionVehiculesComponent implements OnInit {
     });
   }
 
+  // Couleur du badge selon le type (Bus / Minibus / Car), puis texte lisible du type.
   getTypeClass(t: string): string {
     if (t === 'BUS') return 'badge-info';
     if (t === 'MINIBUS') return 'badge-warning';

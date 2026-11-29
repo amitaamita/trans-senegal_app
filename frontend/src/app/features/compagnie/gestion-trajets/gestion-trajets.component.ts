@@ -4,6 +4,37 @@ import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angula
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * C'est l'écran « Gestion des trajets » de la compagnie, à l'adresse /compagnie/trajets (rôle COMPAGNIE).
+ * La compagnie y voit la liste de ses trajets (recherche + 10 par page), et peut :
+ * en créer un ou plusieurs d'un coup, en modifier un, en supprimer un, voir ses détails
+ * et voir le plan de ses places (libres / réservées / occupées).
+ * Exemple : la compagnie crée le trajet Dakar → Saint-Louis du 14/06 à 08:00, durée 4 h, prix 5 000 FCFA,
+ * avec le bus DK-1234-A et le chauffeur Moussa Ndiaye.
+ * APPELLE LE SERVEUR :
+ *   GET    /api/compagnie/trajets            → la liste des trajets de la compagnie
+ *   GET    /api/gares                        → les gares pour les listes déroulantes
+ *   GET    /api/compagnie/vehicules          → les véhicules de la compagnie (avec leur disponibilité)
+ *   GET    /api/compagnie/chauffeurs         → les chauffeurs de la compagnie (avec leur disponibilité)
+ *   POST   /api/compagnie/trajets            → créer un trajet (une requête par trajet)
+ *   PUT    /api/compagnie/trajets/{id}       → modifier un trajet
+ *   DELETE /api/compagnie/trajets/{id}       → supprimer un trajet
+ *   GET    /api/trajets/{id}/places          → les places d'un trajet
+ * DANS LE PARCOURS : après avoir enregistré ses véhicules et ses chauffeurs, la compagnie planifie ses trajets ;
+ * ce sont ces trajets que les passagers trouvent ensuite dans la recherche et réservent.
+ *
+ * RÈGLES APPLIQUÉES PAR LE SERVEUR (le frontend ne fait que guider, le serveur a le dernier mot) :
+ *  - gares, date de départ, durée (> 0), prix et véhicule sont obligatoires ;
+ *  - le véhicule et le chauffeur doivent appartenir à la compagnie ;
+ *  - refus si le véhicule ou le chauffeur est déjà affecté à un autre trajet non terminé ;
+ *  - refus si le permis du chauffeur est expiré, ou si le chauffeur est marqué indisponible ;
+ *  - un trajet qui a déjà des réservations ne peut plus être modifié (erreur 409 « Conflit ») ;
+ *  - le nombre de places du trajet = le nombre de places du véhicule choisi ; le statut de départ est PLANIFIE.
+ * Le message d'erreur renvoyé par le serveur est affiché tel quel dans la fenêtre (voir getErrorMessage).
+ */
+
+// Forme d'un trajet reçu du serveur. dureeEstimee est en MINUTES côté serveur.
 interface Trajet {
   id: number; code: string; villeDepart: string; villeArrivee: string;
   dateDepart: string; dateArrivee?: string; dureeEstimee?: number; prix: number; statut: string;
@@ -14,6 +45,8 @@ interface Trajet {
   places?: { numero: string; reservee: boolean; statut?: string; }[];
 }
 
+// Gare, véhicule et chauffeur : utilisés pour remplir les listes déroulantes du formulaire.
+// « disponible » / « statutDisponibilite » sont calculés par le serveur (ex. véhicule déjà pris par un trajet en cours).
 interface Gare { id: number; nom: string; ville: string; }
 interface Vehicule {
   id: number; immatriculation: string; marque: string; modele?: string; nbPlaces: number;
@@ -24,10 +57,23 @@ interface Chauffeur {
   numeroPermis?: string; statutDisponibilite: string; disponible: boolean;
 }
 
+/*
+ * @Component : déclare un « composant » Angular, c'est-à-dire un morceau d'écran qui regroupe
+ * un gabarit HTML (ce qu'on voit), des styles et une classe TypeScript (la logique).
+ */
 @Component({
   selector: 'app-gestion-trajets',
   standalone: true,
   imports: [CommonModule, DatePipe, ReactiveFormsModule],
+  // Gabarit HTML inline. Il contient :
+  //  - le bouton « Ajouter un trajet », la barre de recherche et le tableau des trajets (4 boutons par ligne :
+  //    modifier, supprimer, détails, places) avec la pagination ;
+  //  - la fenêtre « Détails du trajet » (affichée quand selectedDetails n'est pas vide) ;
+  //  - la fenêtre « Réservations du trajet » avec les places : Libre, Réservée (en attente de paiement),
+  //    Occupée (payée) ;
+  //  - la fenêtre du formulaire : en modification, un seul formulaire (trajetForm) ;
+  //    en création, une ou plusieurs « lignes » (trajetRows) pour créer plusieurs trajets d'un coup.
+  //    Les véhicules et chauffeurs indisponibles sont grisés grâce à isVehiculeUnavailable / isChauffeurUnavailable.
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -354,18 +400,31 @@ export class GestionTrajetsComponent implements OnInit {
   private fb = inject(FormBuilder);
   private notify = inject(NotificationService);
 
+  // Champ de recherche du haut de la page.
   searchCtrl = this.fb.control('');
+  // signal() : variable « réactive » ; quand on change sa valeur avec .set(), Angular met l'écran à jour tout seul.
+  // trajets = tous les trajets reçus ; gares / vehicules / chauffeurs = contenu des listes déroulantes.
   trajets = signal<Trajet[]>([]);
   gares = signal<Gare[]>([]);
   vehicules = signal<Vehicule[]>([]);
   chauffeurs = signal<Chauffeur[]>([]);
+  // showModal : la fenêtre du formulaire est-elle ouverte ? editId : id du trajet modifié (null = création).
   showModal = false;
   editId: number | null = null;
+  // saving : enregistrement en cours (bouton désactivé) ; saveError : message d'erreur affiché en haut du formulaire.
   saving = signal(false);
   saveError = signal('');
+  // Trajet affiché dans la fenêtre « Détails » ou dans la fenêtre « Réservations » (null = fenêtre fermée).
   selectedDetails: Trajet | null = null;
   selectedReservations: Trajet | null = null;
 
+  /*
+   * FormGroup : un formulaire « réactif » décrit en TypeScript, champ par champ.
+   * Validators : les règles de saisie vérifiées dans le navigateur (required = obligatoire,
+   * min(1) = au moins 1). Le prix doit être au moins 1 FCFA, la durée au moins 0,5 heure.
+   * Ce formulaire sert pour la MODIFICATION d'un trajet existant.
+   * La durée est saisie en heures (dureeHeures) puis convertie en minutes avant l'envoi (voir toApiPayload).
+   */
   trajetForm = this.fb.group({
     gareDepartId: ['', Validators.required],
     gareArriveeId: ['', Validators.required],
@@ -376,32 +435,50 @@ export class GestionTrajetsComponent implements OnInit {
     chauffeurId: ['', Validators.required],
   });
 
+  // FormArray : une liste de formulaires. Pour la CRÉATION, chaque élément est un trajet à créer
+  // (bouton « + Ajouter un autre trajet »). Au départ il y a une seule ligne.
   trajetRows = this.fb.array([this.createRow()]);
 
+  // Liste après recherche et tri (c'est elle qu'on pagine).
   filtered = signal<Trajet[]>([]);
 
+  // Pagination dans le navigateur : 10 trajets par page. computed() recalcule tout seul quand filtered ou page change.
   readonly pageSize = 10;
   page = signal(1);
   totalPages = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
   currentPage = computed(() => Math.min(this.page(), this.totalPages()));
   pageItems = computed(() => this.filtered().slice((this.currentPage() - 1) * this.pageSize, this.currentPage() * this.pageSize));
 
+  // Clic sur Précédent / Suivant : change de page en restant entre 1 et le nombre de pages.
   goToPage(p: number): void {
     this.page.set(Math.min(Math.max(1, p), this.totalPages()));
   }
 
+  /*
+   * ngOnInit : méthode appelée automatiquement par Angular une fois, à l'ouverture de l'écran.
+   * On charge les trajets et les listes (gares, véhicules, chauffeurs).
+   * valueChanges est un Observable (un flux de valeurs) : à chaque frappe dans la recherche,
+   * subscribe() exécute notre code → retour à la page 1 et nouveau filtrage.
+   */
   ngOnInit(): void {
     this.loadTrajets();
     this.loadResources();
     this.searchCtrl.valueChanges.subscribe(() => { this.page.set(1); this.applyFilter(); });
   }
 
+  /*
+   * Charge les 3 listes du formulaire : GET /api/gares, GET /api/compagnie/vehicules, GET /api/compagnie/chauffeurs.
+   * Appelée au chargement, à chaque ouverture du formulaire et après chaque enregistrement,
+   * pour que la disponibilité des véhicules et chauffeurs soit à jour. Les erreurs sont ignorées (listes vides).
+   */
   private loadResources(): void {
     this.api.get<Gare[]>('/gares').subscribe({ next: (d) => this.gares.set(d || []), error: () => {} });
     this.api.get<Vehicule[]>('/compagnie/vehicules').subscribe({ next: (d) => this.vehicules.set(d || []), error: () => {} });
     this.api.get<Chauffeur[]>('/compagnie/chauffeurs').subscribe({ next: (d) => this.chauffeurs.set(d || []), error: () => {} });
   }
 
+  // Charge les trajets de la compagnie (GET /api/compagnie/trajets), puis applique la recherche.
+  // En cas d'erreur, notification « Erreur de chargement ».
   private loadTrajets(): void {
     this.api.get<Trajet[]>('/compagnie/trajets').subscribe({
       next: (d) => { this.trajets.set(d || []); this.applyFilter(); },
@@ -409,6 +486,11 @@ export class GestionTrajetsComponent implements OnInit {
     });
   }
 
+  /*
+   * Filtre les trajets selon le texte recherché (dans le code, la ville de départ ou d'arrivée),
+   * puis les trie : d'abord par statut (Planifié, En cours, Terminé, Annulé), puis par date de départ
+   * (le plus proche en premier). Ex. taper « thiès » garde tous les trajets qui partent de / vont à Thiès.
+   */
   private applyFilter(): void {
     const q = (this.searchCtrl.value || '').toLowerCase();
     const statutOrder: Record<string, number> = { PLANIFIE: 0, EN_COURS: 1, TERMINE: 2, ANNULE: 3 };
@@ -425,11 +507,21 @@ export class GestionTrajetsComponent implements OnInit {
     this.filtered.set(filtered);
   }
 
+  // Clic sur l'œil : ouvre la fenêtre « Détails du trajet » (aucune requête, on a déjà les données).
   openDetails(trajet: Trajet): void {
     this.selectedReservations = null;
     this.selectedDetails = trajet;
   }
 
+  /*
+   * Clic sur l'icône siège : ouvre la fenêtre « Réservations du trajet » et demande les places
+   * au serveur (GET /api/trajets/{id}/places). Chaque place a un statut : LIBRE, RESERVEE
+   * (réservée mais pas encore payée) ou OCCUPEE (payée).
+   * Si le serveur n'envoie pas le champ « reservee », on le déduit du statut.
+   * On vérifie que la fenêtre affiche toujours le même trajet avant de mettre à jour
+   * (au cas où l'utilisateur aurait ouvert un autre trajet entre-temps).
+   * En cas d'erreur : notification « Impossible de charger les places du trajet ».
+   */
   openReservations(trajet: Trajet): void {
     this.selectedDetails = null;
     this.selectedReservations = { ...trajet, places: [] };
@@ -452,11 +544,13 @@ export class GestionTrajetsComponent implements OnInit {
     });
   }
 
+  // Ferme la fenêtre Détails ou Réservations (clic sur la croix ou à côté de la fenêtre).
   closeTripDialog(): void {
     this.selectedDetails = null;
     this.selectedReservations = null;
   }
 
+  // Texte d'un véhicule dans la liste déroulante, ex. « DK-1234-A — Mercedes — Sprinter — 30 places — Disponible ».
   formatVehiculeOption(vehicule: Vehicule): string {
     const details = [vehicule.immatriculation, vehicule.marque, vehicule.modele, vehicule.type]
       .filter((value) => !!value?.trim());
@@ -464,12 +558,14 @@ export class GestionTrajetsComponent implements OnInit {
     return details.join(' — ');
   }
 
+  // Texte du véhicule dans la fenêtre Détails (« Non affecté » s'il n'y en a pas).
   formatVehicule(vehicule?: Trajet['vehicule']): string {
     if (!vehicule) return 'Non affecté';
     return [vehicule.immatriculation, vehicule.marque, vehicule.modele, `${vehicule.nbPlaces} places`]
       .filter((value) => !!value?.toString().trim()).join(' — ');
   }
 
+  // Texte d'un chauffeur dans la liste déroulante, ex. « Moussa Ndiaye — Pikine — Disponible ».
   formatChauffeurOption(chauffeur: Chauffeur): string {
     const details = [`${chauffeur.prenom} ${chauffeur.nom}`];
     if (chauffeur.adresse?.trim()) details.push(chauffeur.adresse.trim());
@@ -477,6 +573,14 @@ export class GestionTrajetsComponent implements OnInit {
     return details.join(' — ');
   }
 
+  /*
+   * Dit si un véhicule doit être grisé (non sélectionnable) dans la liste déroulante.
+   * Grisé si : le serveur l'indique comme non disponible, OU s'il est déjà choisi dans une autre ligne
+   * du formulaire de création (on ne peut pas mettre le même bus sur deux nouveaux trajets).
+   * Exception : en modification, le véhicule déjà affecté à ce trajet reste sélectionnable.
+   * C'est une aide visuelle : le serveur refait de toute façon la vérification (verifierDisponibilite).
+   * La méthode suivante fait exactement la même chose pour les chauffeurs.
+   */
   isVehiculeUnavailable(vehicule: Vehicule, selectedId: unknown, rowIndex?: number): boolean {
     if (this.editId && Number(selectedId) === vehicule.id) return false;
     const usedInAnotherRow = rowIndex !== undefined && this.trajetRows.controls.some((row, index) =>
@@ -491,6 +595,14 @@ export class GestionTrajetsComponent implements OnInit {
     return !chauffeur.disponible || usedInAnotherRow;
   }
 
+  /*
+   * Ouvre la fenêtre du formulaire. Appelée par « Ajouter un trajet » (sans paramètre)
+   * ou par le crayon « Modifier » (avec le trajet t).
+   * - On recharge d'abord gares / véhicules / chauffeurs pour avoir les disponibilités à jour.
+   * - Modification : on pré-remplit trajetForm (patchValue) avec les valeurs du trajet ;
+   *   la durée reçue en minutes est convertie en heures (ex. 240 min → 4 h).
+   * - Création : on repart d'une seule ligne vide.
+   */
   openModal(t?: Trajet): void {
     this.loadResources();
     this.editId = t?.id || null;
@@ -511,6 +623,8 @@ export class GestionTrajetsComponent implements OnInit {
     this.showModal = true;
   }
 
+  // Fabrique une ligne vide du formulaire de création, avec les mêmes champs et règles que trajetForm
+  // (durée proposée par défaut : 4 heures).
   private createRow(): FormGroup {
     return this.fb.group({
       gareDepartId: ['', Validators.required],
@@ -523,10 +637,13 @@ export class GestionTrajetsComponent implements OnInit {
     });
   }
 
+  // Boutons « + Ajouter un autre trajet » et corbeille d'une ligne : ajoutent / retirent une ligne de création.
   addRow(): void { this.trajetRows.push(this.createRow()); }
 
   removeRow(index: number): void { this.trajetRows.removeAt(index); }
 
+  // Convertit la date du serveur au format attendu par le champ <input type="datetime-local">
+  // (« 2025-06-14T08:00 »), en tenant compte du fuseau horaire du navigateur.
   private formatDatetimeLocal(dt: string): string {
     if (!dt) return '';
     const d = new Date(dt);
@@ -535,8 +652,22 @@ export class GestionTrajetsComponent implements OnInit {
     return local.toISOString().slice(0, 16);
   }
 
+  // Ferme la fenêtre du formulaire (bouton Annuler, croix, clic à côté ou après un enregistrement réussi).
   closeModal(): void { this.showModal = false; this.editId = null; }
 
+  /*
+   * Appelée quand on valide le formulaire (bouton « Créer » / « Modifier »).
+   * 1. MODIFICATION (editId rempli) :
+   *    - si le formulaire est invalide (champ vide, prix à 0...), on affiche un message et on n'envoie rien ;
+   *    - sinon PUT /api/compagnie/trajets/{id}. Succès : on ferme, on recharge la liste, notification « Trajet modifié ».
+   *      Erreur : on affiche le message du serveur, par ex. « Ce trajet possède déjà des réservations
+   *      et ne peut plus être modifié » ou « Ce véhicule est déjà affecté à un trajet non terminé ».
+   * 2. CRÉATION (une ou plusieurs lignes) :
+   *    - vérification des lignes, puis UNE requête POST /api/compagnie/trajets PAR ligne ;
+   *    - on compte les réussites (done) et les échecs (errors) ; quand toutes les réponses sont arrivées
+   *      (done + errors.length === nombre de lignes), on appelle finishBatch pour faire le bilan.
+   *    Le serveur peut refuser une ligne (ex. « Le permis de ce chauffeur est expiré ») et accepter les autres.
+   */
   saveTrajet(): void {
     this.saveError.set('');
     if (this.editId) {
@@ -579,11 +710,18 @@ export class GestionTrajetsComponent implements OnInit {
     });
   }
 
+  // Prépare les données envoyées au serveur : on retire dureeHeures et on envoie dureeEstimee en minutes
+  // (ex. 4,5 h → 270 min). Les autres champs (gares, date, prix, véhicule, chauffeur) sont envoyés tels quels.
   private toApiPayload(value: any): any {
     const { dureeHeures, ...trajet } = value;
     return { ...trajet, dureeEstimee: Math.round(Number(dureeHeures) * 60) };
   }
 
+  /*
+   * Bilan de la création en lot, une fois toutes les réponses reçues : on recharge les listes.
+   * Tout a marché → on ferme la fenêtre et on affiche « 3 trajet(s) créé(s) avec succès ».
+   * Sinon → la fenêtre reste ouverte avec par ex. « 2 trajet(s) créé(s), 1 échec(s). » + le premier message d'erreur.
+   */
   private finishBatch(total: number, errors: string[]): void {
     this.saving.set(false);
     this.loadTrajets();
@@ -599,6 +737,8 @@ export class GestionTrajetsComponent implements OnInit {
     }
   }
 
+  // Récupère le message d'erreur envoyé par le serveur (champ message, ou détails de validation),
+  // sinon un message générique.
   private getErrorMessage(error: any): string {
     const body = error?.error;
     if (body?.message) return body.message;
@@ -608,6 +748,9 @@ export class GestionTrajetsComponent implements OnInit {
     return body?.error || 'Erreur lors de la création du trajet. Vérifiez les informations saisies et réessayez.';
   }
 
+  // Clic sur la corbeille : demande confirmation (fenêtre confirm du navigateur),
+  // puis DELETE /api/compagnie/trajets/{id}. Le serveur vérifie que le trajet appartient bien à la compagnie.
+  // Succès : liste rechargée + « Trajet supprimé » ; échec : « Erreur de suppression ».
   deleteTrajet(id: number): void {
     if (!confirm('Supprimer ce trajet ?')) return;
     this.api.delete(`/compagnie/trajets/${id}`).subscribe({
@@ -616,6 +759,7 @@ export class GestionTrajetsComponent implements OnInit {
     });
   }
 
+  // Couleur du badge de statut (bleu = Planifié, vert = En cours, gris sinon), puis texte lisible du statut.
   getStatutClass(s: string): string {
     if (s === 'PLANIFIE') return 'badge-info';
     if (s === 'EN_COURS') return 'badge-success';

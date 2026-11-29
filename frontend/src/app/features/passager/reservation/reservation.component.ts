@@ -5,12 +5,36 @@ import { HttpClient } from '@angular/common/http';
 import { NotificationService } from '../../../core/services/notification.service';
 import { ReservationHoldService } from '../../../core/services/reservation-hold.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * L'écran de réservation, à l'adresse /passager/reservation/:trajetId (ex. /passager/reservation/7).
+ * Il montre le résumé du trajet (Dakar → Saint-Louis, date, compagnie) et le PLAN DES SIÈGES
+ * du bus : libres, réservés (retenus par quelqu'un en train de payer), occupés (vendus).
+ * Awa clique sur le siège 12, puis « Procéder au paiement » : le serveur crée une réservation
+ * PROVISOIRE et retient la place 10 minutes, le temps de payer. Ensuite on passe au paiement.
+ * APPELLE LE SERVEUR : GET /api/trajets/{id}, GET /api/trajets/{id}/places,
+ *                      GET /api/reservations/{id} (reprendre une réservation en attente),
+ *                      POST /api/reservations (retenir la place)
+ * DANS LE PARCOURS : après la recherche (/passager/recherche),
+ *                    avant le paiement (/passager/paiement/:reservationId).
+ */
+
+// Adresse de base de l'API. L'écran utilise HttpClient directement ; le jeton est ajouté par l'intercepteur.
 const API = 'http://localhost:8080/api';
 
+// Un composant = un morceau d'écran ; « standalone: true » : il déclare lui-même ses imports.
 @Component({
   selector: 'app-reservation',
   standalone: true,
   imports: [CommonModule],
+  // Gabarit inline :
+  // - lien « Retour aux résultats » (goBack) et résumé du trajet ;
+  // - bandeau rouge si le trajet n'est plus réservable (déjà en cours ou terminé) ;
+  // - le plan des sièges : une case par place, colorée par getSeatClass, avec une bulle d'aide
+  //   (getSeatTooltip) ; un clic appelle selectSeat(place). Une allée est dessinée
+  //   régulièrement dans la grille (@if (i % 10 === 5)) pour imiter le couloir du bus ;
+  // - le résumé à droite et le bouton « Procéder au paiement » (confirmer), grisé tant
+  //   qu'aucun siège n'est choisi.
   template: `
     <div class="page-container">
       <a class="back-link animate-fade-in" (click)="goBack()">
@@ -190,6 +214,9 @@ const API = 'http://localhost:8080/api';
   `]
 })
 export class ReservationComponent implements OnInit {
+  // trajet = infos du trajet ; places = liste des sièges avec leur statut ; selectedSeat = siège cliqué.
+  // activeHoldId / pendingHold = la réservation provisoire en cours (place déjà retenue 10 min).
+  // loading = chargement ; reserving = envoi de la réservation en cours.
   trajet: any;
   places: any[] = [];
   selectedSeat: any;
@@ -198,6 +225,9 @@ export class ReservationComponent implements OnInit {
   loading = true;
   reserving = false;
 
+  // Le constructeur reçoit les outils : ActivatedRoute (lire l'adresse), Router (changer de page),
+  // HttpClient (appels au serveur), NotificationService (toasts) et ReservationHoldService
+  // (mémoire de la réservation provisoire).
   constructor(
     private route: ActivatedRoute,
     private router: Router,
@@ -206,6 +236,11 @@ export class ReservationComponent implements OnInit {
     private reservationHold: ReservationHoldService
   ) {}
 
+  // ngOnInit est appelé automatiquement une fois, à l'ouverture de l'écran.
+  // On lit le numéro du trajet dans l'adresse (/passager/reservation/7 → 7) et on envoie
+  // GET /api/trajets/7 (subscribe = on écoute la réponse). À la réception :
+  // on charge les sièges, et on regarde si une réservation provisoire est déjà en cours.
+  // Erreur : toast « Trajet introuvable ».
   ngOnInit(): void {
     const id = this.route.snapshot.params['trajetId'];
     this.http.get<any>(`${API}/trajets/${id}`).subscribe({
@@ -218,6 +253,9 @@ export class ReservationComponent implements OnInit {
     });
   }
 
+  // Charge le plan des sièges : GET /api/trajets/{id}/places. Chaque place a un numéro
+  // et un statut (LIBRE, RESERVEE, OCCUPEE) calculé par le serveur.
+  // Puis on resélectionne la place déjà retenue s'il y en a une.
   loadPlaces(trajetId: number): void {
     this.http.get<any[]>(`${API}/trajets/${trajetId}/places`).subscribe({
       next: (data) => {
@@ -229,6 +267,11 @@ export class ReservationComponent implements OnInit {
     });
   }
 
+  // Cas d'Awa qui revient sur cet écran (bouton « Retour à la réservation » du paiement) :
+  // ReservationHoldService a mémorisé sa réservation provisoire. On la redemande au serveur
+  // (GET /api/reservations/{id}) et on vérifie qu'elle est toujours valable : même trajet,
+  // statut EN_ATTENTE, et heure d'expiration (10 minutes) pas encore passée.
+  // Valable : on la garde comme réservation active. Sinon (ou en cas d'erreur) : on l'oublie.
   private restorePendingReservation(trajetId: number): void {
     const reservationId = this.reservationHold.currentReservationId();
     if (!reservationId) return;
@@ -252,11 +295,13 @@ export class ReservationComponent implements OnInit {
     });
   }
 
+  // Remet en surbrillance le siège de la réservation provisoire (quand places et réservation sont chargées).
   private restoreSelectedSeat(): void {
     if (!this.activeHoldId || this.places.length === 0 || !this.pendingHold) return;
     this.selectedSeat = this.places.find(place => place.id === this.pendingHold.place.id);
   }
 
+  // Classe CSS (donc couleur) d'un siège : sélectionné, occupé (vendu), réservé (retenu) ou libre.
   getSeatClass(place: any): string {
     if (this.selectedSeat?.id === place.id) return 'seat seat-selected';
     if (place.statut === 'OCCUPEE') return 'seat seat-occupee';
@@ -264,6 +309,7 @@ export class ReservationComponent implements OnInit {
     return 'seat seat-libre';
   }
 
+  // Texte de la bulle d'aide au survol d'un siège déjà pris (rien pour un siège libre ou choisi).
   getSeatTooltip(place: any): string | null {
     if (this.selectedSeat?.id === place.id) return null;
     if (place.statut === 'OCCUPEE') return `Place ${place.numero} déjà réservée`;
@@ -271,11 +317,19 @@ export class ReservationComponent implements OnInit {
     return null;
   }
 
+  // « get » = propriété calculée : vraie si le trajet n'est plus réservable
+  // (statut différent de PLANIFIE, ou date de départ passée). Bloque les clics et le bouton.
+  // Ce n'est qu'un guide : le serveur refuse de toute façon une réservation sur un trajet fermé.
   get trajetFerme(): boolean {
     if (!this.trajet) return false;
     return this.trajet.statut !== 'PLANIFIE' || new Date(this.trajet.dateDepart).getTime() < Date.now();
   }
 
+  // Clic sur un siège.
+  // - Trajet fermé : rien.
+  // - Une place est déjà retenue (moins de 10 minutes) : on ne peut pas en changer ;
+  //   un toast rappelle de reprendre le paiement.
+  // - Siège non LIBRE : rien. Sinon il devient le siège sélectionné (rien n'est encore envoyé au serveur).
   selectSeat(place: any): void {
     if (this.trajetFerme) return;
     if (this.activeHoldId && this.pendingHold?.dateExpiration
@@ -289,6 +343,17 @@ export class ReservationComponent implements OnInit {
     this.selectedSeat = place;
   }
 
+  // Clic sur « Procéder au paiement ».
+  // - Si une place est déjà retenue et encore valable : on va directement au paiement de
+  //   cette réservation (pas de nouvelle réservation).
+  // - Sinon : POST /api/reservations avec { trajetId, placeId, moyenPaiement }.
+  //   (moyenPaiement vaut 'WAVE' par défaut ici ; le vrai choix se fait sur l'écran de paiement.)
+  //   Le serveur crée une réservation EN_ATTENTE qui bloque le siège pendant 10 minutes.
+  //   Succès : on mémorise son numéro (ReservationHoldService.remember, pour pouvoir la libérer
+  //   si la page est fermée), toast « Place retenue… », puis Router.navigate vers
+  //   /passager/paiement/:reservationId.
+  //   Erreur (ex. siège pris par quelqu'un d'autre une seconde avant) : toast avec le message
+  //   du serveur. C'est le serveur qui garantit qu'un siège n'est jamais vendu deux fois.
   confirmer(): void {
     if (!this.selectedSeat || this.trajetFerme) return;
     if (this.activeHoldId && this.pendingHold?.dateExpiration
@@ -316,9 +381,11 @@ export class ReservationComponent implements OnInit {
     });
   }
 
+  // Téléphone de la compagnie (affiché en lien « tel: » cliquable).
   getCompagnieTelephone(): string {
     return (this.trajet?.compagnie?.telephone || this.trajet?.telephoneCompagnie || '').trim();
   }
 
+  // Clic sur « Retour aux résultats » : revient à /passager/recherche.
   goBack(): void { this.router.navigate(['/passager/recherche']); }
 }

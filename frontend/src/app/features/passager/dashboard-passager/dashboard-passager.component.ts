@@ -3,12 +3,30 @@ import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Le tableau de bord du passager, à l'adresse /passager (page d'accueil après connexion).
+ * Il dit « Bienvenue, Awa », affiche 3 chiffres (total réservations, voyages à venir,
+ * total dépensé) et les 6 dernières réservations sous forme de cartes.
+ * APPELLE LE SERVEUR : GET /api/reservations/historique
+ * DANS LE PARCOURS : juste après la connexion (/login).
+ *                    Après : « Rechercher un trajet » → /passager/recherche,
+ *                    clic sur une carte → /passager/billet/:id, « Voir tout » → /passager/historique.
+ */
+
+// Adresse de base de l'API. Ici l'écran utilise HttpClient directement (sans ApiService) ;
+// le jeton est quand même ajouté automatiquement par l'intercepteur JWT.
 const API = 'http://localhost:8080/api';
 
+// Un composant = un morceau d'écran ; « standalone: true » : il déclare lui-même ses imports.
 @Component({
   selector: 'app-dashboard-passager',
   standalone: true,
   imports: [CommonModule],
+  // Gabarit inline : bouton « Rechercher un trajet », 3 cartes de statistiques, puis la liste.
+  // @if / @for = nouvelle syntaxe Angular 17 pour « afficher si… » et « répéter pour chaque… ».
+  // Pendant le chargement on montre des cartes grisées ; s'il n'y a rien, un message vide.
+  // Chaque carte de réservation est cliquable (viewBillet) et affiche « Terminé » si le départ est passé.
   template: `
     <div class="page-container">
       <div class="welcome-section animate-fade-in-up">
@@ -135,6 +153,7 @@ const API = 'http://localhost:8080/api';
   `]
 })
 export class DashboardPassagerComponent implements OnInit {
+  // Données affichées à l'écran (le gabarit les lit directement).
   prenom = '';
   totalReservations = 0;
   upcomingTrips = 0;
@@ -142,11 +161,20 @@ export class DashboardPassagerComponent implements OnInit {
   reservations: any[] = [];
   loading = true;
 
+  // Le constructeur reçoit le Router (public car le gabarit l'utilise pour naviguer) et HttpClient.
+  // On lit le prénom dans les infos enregistrées à la connexion (localStorage, clé « ts_user »).
   constructor(public router: Router, private http: HttpClient) {
     const user = JSON.parse(localStorage.getItem('ts_user') || '{}');
     this.prenom = user.prenom || 'Voyageur';
   }
 
+  // ngOnInit est appelé automatiquement une fois, à l'ouverture de l'écran.
+  // Il envoie GET /api/reservations/historique ; le serveur sait de quel passager il s'agit
+  // grâce au jeton, et ne renvoie que SES réservations.
+  // subscribe(...) = écoute la réponse (Observable). À la réception, on calcule :
+  // - les 6 premières réservations pour les cartes,
+  // - le total, les voyages à venir (trajet au statut PLANIFIE), la somme des montants.
+  // En cas d'erreur, on arrête simplement l'animation de chargement.
   ngOnInit(): void {
     this.http.get<any[]>(`${API}/reservations/historique`).subscribe({
       next: (data) => {
@@ -160,6 +188,7 @@ export class DashboardPassagerComponent implements OnInit {
     });
   }
 
+  // Clic sur une carte de réservation : ouvre son billet (/passager/billet/:id) si elle en a un.
   viewBillet(billetId?: number): void {
     if (billetId) this.router.navigate(['/passager/billet', billetId]);
   }
@@ -169,6 +198,7 @@ export class DashboardPassagerComponent implements OnInit {
     return heure ? heure.substring(0, 5) : '';
   }
 
+  // Vrai si la date de départ est déjà passée : sert à afficher le badge « Terminé ».
   isTripFinished(dateDepart?: string): boolean {
     return !!dateDepart && new Date(dateDepart).getTime() <= Date.now();
   }

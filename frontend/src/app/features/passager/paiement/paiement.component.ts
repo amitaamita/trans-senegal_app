@@ -5,6 +5,22 @@ import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { ReservationHoldService } from '../../../core/services/reservation-hold.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * L'écran de paiement, à l'adresse /passager/paiement/:reservationId (ex. /passager/paiement/45).
+ * Awa voit le récapitulatif (Dakar → Saint-Louis, siège 12, prix), choisit Wave ou Orange Money,
+ * tape son numéro de téléphone, puis clique « Simuler le paiement ».
+ * Le paiement est SIMULÉ : aucun vrai argent ne circule, aucun opérateur n'est contacté.
+ * C'est le serveur qui fait la simulation, confirme la réservation et génère le billet (avec QR code).
+ * La place n'est retenue que 10 minutes (heure limite affichée en haut) : passé ce délai,
+ * le serveur refuse le paiement et il faut choisir une nouvelle place.
+ * APPELLE LE SERVEUR : GET /api/reservations/{id},
+ *                      POST /api/paiement/simuler?reservationId=…&moyenPaiement=WAVE|ORANGE_MONEY
+ * DANS LE PARCOURS : après la réservation (/passager/reservation/:trajetId),
+ *                    avant le billet (/passager/billet/:id).
+ */
+
+// Forme de la réservation provisoire renvoyée par le serveur (avec dateExpiration = fin des 10 minutes).
 interface ReservationDetail {
   id: number;
   code: string;
@@ -31,16 +47,26 @@ interface ReservationDetail {
   };
 }
 
+// Forme de la réponse du paiement : on s'intéresse surtout à billetId, le numéro du billet créé.
 interface PaymentResponse {
   succes: boolean;
   billetId: number;
   message: string;
 }
 
+// Un composant = un morceau d'écran ; « standalone: true » : il déclare lui-même ses imports.
 @Component({
   selector: 'app-paiement',
   standalone: true,
   imports: [CommonModule, RouterModule, DatePipe],
+  // Gabarit inline, quatre états possibles :
+  // - chargement (cadres grisés) ;
+  // - succès : coche verte + bouton « Voir mon billet » (goBillet) ;
+  // - échec : message d'erreur du serveur + bouton « Réessayer » (retry) ;
+  // - formulaire : cartes Wave / Orange Money (clic → selectedMethod.set), champ téléphone,
+  //   récapitulatif et bouton « Simuler le paiement » (pay), grisé tant qu'aucun moyen n'est
+  //   choisi ou que le numéro n'est pas valide.
+  // En haut : lien « Retour à la réservation » et l'heure jusqu'à laquelle la place est retenue.
   template: `
     <div class="page-container">
       <div class="page-header stagger-1 animate-fade-in-up" style="opacity:0">
@@ -235,12 +261,16 @@ interface PaymentResponse {
   `],
 })
 export class PaiementComponent implements OnInit {
+  // inject() récupère les services. ReservationHoldService mémorise la réservation provisoire
+  // pour pouvoir la libérer si Awa ferme la page sans payer (voir reservation-hold.service.ts).
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private api = inject(ApiService);
   private notify = inject(NotificationService);
   private reservationHold = inject(ReservationHoldService);
 
+  // signal() = valeur surveillée par Angular : quand on la change (.set), l'écran se met à jour.
+  // loading / paying / success / hasError pilotent l'état affiché ; telephone = numéro tapé.
   loading = signal(true);
   paying = signal(false);
   success = signal(false);
@@ -249,6 +279,7 @@ export class PaiementComponent implements OnInit {
   reservation = signal<ReservationDetail | null>(null);
   selectedMethod = signal<string>('');
   telephone = signal('');
+  // computed() = valeur recalculée automatiquement : le nom du moyen choisi (« Wave »…).
   methodName = computed(() => this.methods.find(m => m.id === this.selectedMethod())?.name || '');
   // Numéro mobile sénégalais : 9 chiffres commençant par 70, 75, 76, 77 ou 78 (indicatif +221 facultatif)
   telephoneValide = computed(() => {
@@ -259,11 +290,17 @@ export class PaiementComponent implements OnInit {
   reservationId = signal(0);
   billetId = signal(0);
 
+  // Les deux moyens de paiement proposés (les mêmes que l'énumération MoyenPaiement du serveur).
   methods = [
     { id: 'WAVE', name: 'Wave', icon: 'W', color: '#1DC8F2' },
     { id: 'ORANGE_MONEY', name: 'Orange Money', icon: 'OM', color: '#FF6600' },
   ];
 
+  // ngOnInit est appelé automatiquement une fois, à l'ouverture de l'écran.
+  // 1) On lit le numéro de réservation dans l'adresse ; s'il manque, retour à la recherche.
+  // 2) On le mémorise dans ReservationHoldService (sessionStorage).
+  // 3) GET /api/reservations/{id} pour afficher le récapitulatif (subscribe = écoute la réponse).
+  //    Erreur : toast « Réservation introuvable ».
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('reservationId');
     if (!id) { this.router.navigate(['/passager/recherche']); return; }
@@ -280,6 +317,14 @@ export class PaiementComponent implements OnInit {
     });
   }
 
+  // Clic sur « Simuler le paiement ».
+  // Envoie POST /api/paiement/simuler?reservationId=45&moyenPaiement=WAVE.
+  // Côté serveur : vérifie que la réservation est encore EN_ATTENTE et que les 10 minutes ne sont
+  // pas dépassées, enregistre la transaction, passe la réservation en CONFIRMEE et crée le billet.
+  // Succès : on affiche l'écran « Paiement réussi », on oublie la réservation provisoire
+  // (clear : plus besoin de la libérer à la fermeture) et on garde billetId pour « Voir mon billet ».
+  // Erreur (délai dépassé, déjà payée, place vendue entre-temps…) : on affiche le message du serveur.
+  // Même si quelqu'un contourne cet écran, c'est le serveur qui décide si le paiement est accepté.
   pay(): void {
     if (!this.selectedMethod() || !this.telephoneValide()) return;
     this.paying.set(true);
@@ -296,7 +341,9 @@ export class PaiementComponent implements OnInit {
     });
   }
 
+  // Clic sur « Réessayer » : on cache l'erreur et on réaffiche le formulaire de paiement.
   retry(): void { this.hasError.set(false); }
 
+  // Clic sur « Voir mon billet » : ouvre /passager/billet/:id avec le billet qui vient d'être créé.
   goBillet(): void { this.router.navigate(['/passager/billet', this.billetId()]); }
 }

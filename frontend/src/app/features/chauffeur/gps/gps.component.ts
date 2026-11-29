@@ -5,10 +5,38 @@ import { ApiService } from '../../../core/services/api.service';
 import { WebsocketService } from '../../../core/services/websocket.service';
 import L from 'leaflet';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Écran « Suivi GPS » du CHAUFFEUR, adresse /chauffeur/gps/:trajetId (ex. /chauffeur/gps/12).
+ * Il affiche une carte avec les gares de départ et d'arrivée et l'icône du bus,
+ * et il ENVOIE la position du bus au serveur (à la main ou toutes les 5 secondes).
+ * Le serveur la rediffuse ensuite aux passagers (/passager/suivi) et à l'admin (/admin/bus-carte).
+ * APPELLE LE SERVEUR :
+ *   - GET  /api/trajets/{id}           : infos du trajet (villes, gares avec latitude/longitude, statut)
+ *   - GET  /api/position/trajet/{id}   : positions déjà envoyées (pour reprendre là où on en était)
+ *   - POST /api/position               : envoi d'une position { trajetId, latitude, longitude }
+ *     (via WebsocketService.sendPosition, qui fait un simple POST HTTP)
+ *   - connexion WebSocket http://localhost:8080/ws (ws.connect())
+ * DANS LE PARCOURS : le chauffeur clique « Démarrer » sur son tableau de bord (le trajet passe
+ * EN_COURS), il arrive ici et active l'envoi automatique ; plus tard il clique « Arrêter » sur le
+ * tableau de bord (le trajet passe TERMINE). Démarrer/terminer ne se fait PAS dans ce fichier.
+ * IMPORTANT : c'est le serveur qui décide. Il refuse la position si le trajet n'est pas attribué
+ * à ce chauffeur ou s'il n'est pas EN_COURS (message « Le suivi GPS est arrêté pour ce trajet »).
+ *
+ * Vocabulaire :
+ *   - Composant : un morceau d'écran Angular = une classe TypeScript + un gabarit HTML + du style.
+ *   - Leaflet (L) : bibliothèque qui dessine une carte interactive (fonds OpenStreetMap),
+ *     avec des marqueurs (L.marker) et des lignes (L.polyline).
+ */
 @Component({
   selector: 'app-gps',
   standalone: true,
   imports: [CommonModule, RouterModule],
+  // Gabarit HTML inline (écrit directement ici, entre backticks) : à gauche la carte (div id="gps-map"
+  // que Leaflet remplit), à droite un panneau : état Connecté/Déconnecté, latitude/longitude actuelles,
+  // interrupteur « Envoi automatique (5s) » -> toggleAutoSend(), bouton « Envoyer la position »
+  // -> sendPosition(), nombre de positions envoyées et nombre de points du parcours.
+  // Les {{ ... }} affichent la valeur des signaux, (click) branche un clic sur une méthode.
   template: `
     <div class="gps-page">
       <div class="gps-header">
@@ -112,11 +140,18 @@ import L from 'leaflet';
     :host ::ng-deep .gare-label { font-weight: 600; font-size: 11px; line-height: 1.3; padding: 2px 7px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
   `],
 })
+// La classe du composant. OnInit / OnDestroy : Angular appelle ngOnInit() quand l'écran s'ouvre
+// et ngOnDestroy() quand on le quitte (on y arrête minuterie, GPS et carte).
+// inject(...) récupère les services : ActivatedRoute (lire l'id dans l'adresse),
+// ApiService (requêtes HTTP vers http://localhost:8080/api), WebsocketService (temps réel).
 export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private api = inject(ApiService);
   private ws = inject(WebsocketService);
 
+  // signal(valeur) : une « boîte » réactive. On lit avec connected(), on change avec .set(...)
+  // ou .update(...), et l'écran se met à jour tout seul. Position par défaut : Dakar (14.69, -17.44).
+  // trail = la liste des points envoyés, qui forme la ligne bleue du parcours sur la carte.
   trajetId = 0;
   connected = signal(false);
   autoSend = signal(false);
@@ -129,6 +164,10 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
   sendError = signal('');
   trail = signal<{lat: number; lng: number}[]>([]);
 
+  // Objets de la carte Leaflet et état interne (pas affichés directement) :
+  // intervalId = minuterie d'envoi automatique ; geoWatchId = suivi du vrai GPS de l'appareil ;
+  // realPosition = dernière vraie position GPS ; destLat/destLng = gare d'arrivée ;
+  // carteManipulee = vrai dès que le chauffeur a bougé ou zoomé la carte lui-même.
   private map: L.Map | null = null;
   private marker: L.Marker | null = null;
   private polyline: L.Polyline | null = null;
@@ -143,6 +182,19 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
   private resizeObserver: ResizeObserver | null = null;
   private destLng: number | null = null;
 
+  /**
+   * Appelée à l'ouverture de l'écran.
+   * 1. Lit le numéro du trajet dans l'adresse (/chauffeur/gps/12 -> 12).
+   * 2. Ouvre la connexion WebSocket et lance l'écoute du vrai GPS (startGeolocation).
+   * 3. GET /api/trajets/{id} : place le bus sur la gare de départ, retient la gare d'arrivée,
+   *    puis dessine la carte (initMap).
+   * 4. GET /api/position/trajet/{id} : si des positions existent déjà (ex. le chauffeur a
+   *    rechargé la page), on repart de la plus récente (positions[0]) et on redessine le parcours
+   *    (on inverse la liste pour l'avoir de la plus ancienne à la plus récente).
+   * subscribe({ next, error }) : une requête HTTP est un Observable, elle ne part que quand
+   * on s'y abonne ; next reçoit la réponse, error reçoit l'échec.
+   * Si le trajet ne se charge pas, on affiche quand même une carte (centrée sur Dakar).
+   */
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('trajetId');
     if (id) this.trajetId = Number(id);
@@ -181,6 +233,9 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
               this.polyline?.setLatLngs(historyTrail.map(p => [p.lat, p.lng]));
             }
 
+            // Si l'envoi automatique était activé avant (mémorisé dans le navigateur, localStorage)
+            // et que le trajet n'est pas TERMINE, on le relance : un 1er envoi après 1,5 s, puis
+            // setInterval = répéter sendPosition() toutes les 5000 ms (5 secondes).
             const savedAutoSend = localStorage.getItem(`gps_autosend_${this.trajetId}`) === 'true';
             if (savedAutoSend && data.statut !== 'TERMINE') {
               this.autoSend.set(true);
@@ -188,6 +243,7 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
               this.intervalId = setInterval(() => this.sendPosition(), 5000);
             }
           },
+          // Même si l'historique ne se charge pas, on relance l'envoi automatique s'il était actif.
           error: () => {
             const savedAutoSend = localStorage.getItem(`gps_autosend_${this.trajetId}`) === 'true';
             if (savedAutoSend && data.statut !== 'TERMINE') {
@@ -202,6 +258,11 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  /**
+   * Écoute le vrai GPS de l'appareil (navigator.geolocation.watchPosition) : à chaque nouvelle
+   * position, on la garde dans realPosition. En cas de refus ou d'erreur, realPosition = null.
+   * On ne l'envoie pas ici : c'est sendPosition() qui décide d'utiliser ou non cette position.
+   */
   private startGeolocation(): void {
     if (!navigator.geolocation) return;
     this.geoWatchId = navigator.geolocation.watchPosition(
@@ -211,8 +272,14 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
+  // Méthode vide : la carte est créée dans initMap(), une fois le trajet chargé.
   ngAfterViewInit(): void { }
 
+  /**
+   * Vérifie qu'un point a une latitude et une longitude valides.
+   * Elle corrige aussi un signe mal saisi : au Sénégal la latitude est positive (environ 12 à 17)
+   * et la longitude négative (environ -11 à -18). Ex. latitude -14.7 devient 14.7.
+   */
   private hasCoordinates(point: any): boolean {
     if (!Number.isFinite(point?.latitude) || !Number.isFinite(point?.longitude)) return false;
     if (point.latitude < 0 && Math.abs(point.latitude) >= 11 && Math.abs(point.latitude) <= 18) {
@@ -224,6 +291,7 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
     return true;
   }
 
+  // Distance en km entre deux points (formule de Haversine, R = rayon de la Terre en km).
   private distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371;
     const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -234,12 +302,23 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
   }
 
+  /**
+   * Dit si la vraie position GPS est « proche du trajet » : à moins de 25 km de la position
+   * actuelle du bus OU de la gare d'arrivée. Sert à ignorer un GPS trop loin (ex. démo faite
+   * depuis un autre endroit) : on passe alors en simulation.
+   */
   private isNearTrip(lat: number, lng: number): boolean {
     if (this.distanceKm(lat, lng, this.currentLat(), this.currentLng()) < 25) return true;
     if (this.destLat !== null && this.destLng !== null && this.distanceKm(lat, lng, this.destLat, this.destLng) < 25) return true;
     return false;
   }
 
+  /**
+   * Dessine la carte Leaflet (une seule fois) : fond OpenStreetMap, marqueurs « Départ · ... » et
+   * « Arrivée · ... », icône du bus, ligne bleue du parcours, puis cadrage sur les deux gares.
+   * Elle surveille aussi la souris ou le doigt (pour ne plus recadrer si le chauffeur bouge la carte)
+   * et la taille de la zone (ResizeObserver) pour redessiner la carte correctement.
+   */
   private initMap(destination?: { latitude: number; longitude: number }, nomArrivee = 'Arrivée'): void {
     if (this.map || !this.routeLoaded) return;
     this.map = L.map('gps-map').setView([this.currentLat(), this.currentLng()], 8);
@@ -289,6 +368,18 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.map.fitBounds(bounds, { padding: [50, 50], animate: false });
   }
 
+  /**
+   * Envoie UNE position au serveur. Appelée par le bouton « Envoyer la position » ou toutes les
+   * 5 secondes par la minuterie de l'envoi automatique.
+   * Choix de la position :
+   *   1. vraie position GPS, si elle existe et est à moins de 25 km du trajet (isNearTrip) ;
+   *   2. sinon SIMULATION : on avance d'un petit pas (0,0025 degré, environ 300 m) en ligne droite
+   *      vers la gare d'arrivée, avec un léger « tremblement » aléatoire (jitter) pour faire réaliste.
+   *      Quand on est presque arrivé (distance < 0,001), on n'avance plus.
+   * Puis POST /api/position. Réponse OK : on met à jour coordonnées, compteur, parcours et marqueur.
+   * Erreur (ex. trajet pas EN_COURS) : « Déconnecté » + message du serveur affiché.
+   * sending empêche d'envoyer deux positions en même temps.
+   */
   sendPosition(): void {
     if (this.sending()) return;
     this.sending.set(true);
@@ -315,6 +406,8 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     }
 
+    // POST /api/position { trajetId, latitude, longitude }. On affiche ensuite la position
+    // RENVOYÉE par le serveur (celle qu'il a vraiment enregistrée).
     this.ws.sendPosition(this.trajetId, latitude, longitude).subscribe({
       next: (position) => {
         this.currentLat.set(position.latitude);
@@ -339,6 +432,12 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  /**
+   * Clic sur l'interrupteur « Envoi automatique (5s) ».
+   * Activé : on mémorise le choix dans localStorage (pour le retrouver si la page est rechargée),
+   * on envoie tout de suite une position, puis une toutes les 5 s (setInterval).
+   * Désactivé : on mémorise « false » et on arrête la minuterie (clearInterval).
+   */
   toggleAutoSend(): void {
     if (this.autoSend()) {
       this.autoSend.set(false);
@@ -352,6 +451,8 @@ export class GpsComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  // Appelée quand on quitte l'écran : on arrête la minuterie, le suivi GPS, l'observateur de taille
+  // et on détruit la carte, pour ne pas laisser tourner des envois en arrière-plan.
   ngOnDestroy(): void {
     if (this.intervalId) clearInterval(this.intervalId);
     if (this.geoWatchId !== null) navigator.geolocation.clearWatch(this.geoWatchId);

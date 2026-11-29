@@ -1,13 +1,27 @@
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * Ce n'est pas un écran : c'est une petite « base de connaissances » écrite en dur dans le code
+ * (une constante) sur les véhicules courants au Sénégal : marques, modèles, et nombre de places
+ * conseillé. Elle sert à pré-remplir les formulaires d'ajout de véhicule (écrans compagnie
+ * et admin de gestion des véhicules) : on choisit « Toyota » puis « HiAce » et le formulaire
+ * propose 15 places, type MINIBUS.
+ * APPELLE LE SERVEUR : aucune adresse d'API.
+ * DANS LE PARCOURS : hors parcours passager ; utilisé lors de l'enregistrement d'un véhicule.
+ */
+
+// Une marque et la liste de ses modèles (ex. Toyota → HiAce, Coaster…).
 export interface MarqueVehicule {
   nom: string;
   modeles: string[];
 }
 
+// Suggestion renvoyée par getRecommendedSpecs : nombre de places et type de véhicule.
 export interface VehicleSpecsSuggestion {
   nbPlaces: number;
   type: 'BUS' | 'MINIBUS' | 'CAR';
 }
 
+// Le catalogue des marques et modèles proposés dans les listes déroulantes.
 export const MARQUES_VEHICULES: MarqueVehicule[] = [
   {
     nom: 'Mercedes-Benz',
@@ -62,6 +76,8 @@ export const MARQUES_VEHICULES: MarqueVehicule[] = [
 /**
  * Normalise ou retrouve la marque correspondante dans le catalogue.
  */
+// Exemple : « MERCEDES » ou « mercedes benz » → « Mercedes-Benz ». Renvoie null si inconnue.
+// D'abord une égalité exacte (sans majuscules ni espaces autour), puis des alias fréquents.
 export function findMatchingMarque(marque?: string | null): string | null {
   if (!marque) return null;
   const clean = marque.trim().toLowerCase();
@@ -92,6 +108,8 @@ export function findMatchingMarque(marque?: string | null): string | null {
 /**
  * Retrouve le modèle correspondant dans la marque donnée.
  */
+// Exemple : marque « Mercedes-Benz », modèle « sprinter 313 » → « Sprinter ».
+// Renvoie null si la marque ou le modèle n'est pas dans le catalogue.
 export function findMatchingModele(marqueNom: string, modele?: string | null): string | null {
   if (!modele) return null;
   const marque = MARQUES_VEHICULES.find(m => m.nom.toLowerCase() === marqueNom.toLowerCase());
@@ -117,6 +135,9 @@ export function findMatchingModele(marqueNom: string, modele?: string | null): s
 /**
  * Suggère le nombre de places et le type adapté au transport interurbain sénégalais.
  */
+// Exemple : modèle « HiAce » → { nbPlaces: 15, type: 'MINIBUS' }.
+// Ce n'est qu'une proposition : l'utilisateur peut corriger la valeur dans le formulaire.
+// Renvoie null si le modèle n'est pas reconnu (rien n'est pré-rempli).
 export function getRecommendedSpecs(marque: string, modele: string): VehicleSpecsSuggestion | null {
   const m = modele.toLowerCase();
   

@@ -5,10 +5,21 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { NotificationService } from '../../../core/services/notification.service';
 
+/*
+ * ===== À QUOI SERT CE FICHIER =====
+ * L'écran d'inscription, à l'adresse /register (page publique, sans guard).
+ * Un nouveau voyageur crée son compte : prénom, nom, e-mail, téléphone, mot de passe.
+ * Un composant = un morceau d'écran (code + gabarit HTML + styles) ; « standalone: true » :
+ * il déclare lui-même ce qu'il utilise dans « imports ».
+ * APPELLE LE SERVEUR : POST /api/auth/inscription (via AuthService.register)
+ * DANS LE PARCOURS : avant /login. Après l'inscription, on est renvoyé vers /login pour se connecter.
+ */
 @Component({
   selector: 'app-register',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  // Gabarit inline : formulaire relié à l'objet form ([formGroup]) ; chaque champ est relié
+  // à une case du formulaire par formControlName. Le clic sur « Créer mon compte » déclenche onSubmit().
   template: `
     <div class="auth-page">
       <div class="auth-left animate-fade-in">
@@ -106,6 +117,7 @@ import { NotificationService } from '../../../core/services/notification.service
   `]
 })
 export class RegisterComponent {
+  // form = formulaire réactif (FormGroup) ; loading = attente de la réponse ; error = message affiché.
   form: FormGroup;
   loading = false;
   error = '';
@@ -116,6 +128,10 @@ export class RegisterComponent {
     private ns: NotificationService,
     private router: Router
   ) {
+    // Validators : tous les champs sont obligatoires, l'e-mail doit être valide et le mot de passe
+    // faire au moins 6 caractères. Le champ role n'apparaît pas à l'écran : il vaut toujours
+    // 'PASSAGER', car cet écran sert à créer des comptes passagers.
+    // Le serveur revérifie ces données (un e-mail déjà utilisé sera refusé, par exemple).
     this.form = this.fb.group({
       nom: ['', Validators.required],
       prenom: ['', Validators.required],
@@ -127,6 +143,10 @@ export class RegisterComponent {
   }
 
 
+  // Appelée au clic sur « Créer mon compte ».
+  // Si le formulaire est invalide, rien ne part. Sinon : POST /api/auth/inscription.
+  // Succès : toast « Compte créé » puis Router.navigate vers /login (on ne connecte pas automatiquement).
+  // Erreur : on affiche le message renvoyé par le serveur, sinon un message générique.
   onSubmit(): void {
     if (this.form.invalid) return;
     this.loading = true;
