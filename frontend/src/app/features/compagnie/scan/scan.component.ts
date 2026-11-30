@@ -35,7 +35,7 @@ interface ScanResult {
   placeNumero?: number;
 }
 
-// Une ligne de l'historique des scans : le code tapé, le résultat, l'heure, le passager et son siège.
+// Une ligne de l'historique des scans : le code tapé, le résultat, la date et l'heure, le passager et son siège.
 interface ScanEntry {
   qrCode: string;
   statut: string;
@@ -212,10 +212,12 @@ export class ScanComponent {
         this.result.set(data);
         // Un billet déjà utilisé est signalé dans le résultat, mais n'entre pas dans l'historique
         if (data.statut === 'DEJA_UTILISE') return;
+        const maintenant = new Date();
         this.scanHistory.unshift({
           qrCode: code,
           statut: data.statut,
-          time: new Date().toLocaleTimeString('fr-FR'),
+          // Date et heure du scan, ex. « 30/11/2026 à 19:24:45 »
+          time: maintenant.toLocaleDateString('fr-FR') + ' à ' + maintenant.toLocaleTimeString('fr-FR'),
           passager: data.reservation?.passager,
           siege: data.placeNumero,
         });
