@@ -271,12 +271,12 @@ Ouvrir le navigateur à l'adresse : **http://localhost:4200**
 
 | Rôle | Email | Mot de passe | Fonctionnalités |
 |------|-------|-------------|----------------| |    
-| Administrateur | admin@transsenegal.sn | password | Dashboard, gestion gares/trajets/véhicules/chauffeurs/utilisateurs, contrôle billets |
-| Compagnie | contact@dakardemdikk.sn | Compagnie@123 | Dashboard, gestion trajets/véhicules/chauffeurs, réservations, scan billets |  
-| Chauffeur | moussa.ndiaye@transsenegal.sn | Chauffeur@123 | Dashboard, mes trajets, GPS temps réel |        
-| Chauffeur | ibrahima.diop@transsenegal.sn | Chauffeur@123 | Dashboard, mes trajets, GPS temps réel |                                   
+| Administrateur | admin@transsenegal.sn |  Dashboard, gestion gares/trajets/véhicules/chauffeurs/utilisateurs, contrôle billets |
+| Compagnie | contact@dakardemdikk.sn |  Dashboard, gestion trajets/véhicules/chauffeurs, réservations, scan billets |  
+| Chauffeur | moussa.ndiaye@transsenegal.sn | Dashboard, mes trajets, GPS temps réel |        
+| Chauffeur | ibrahima.diop@transsenegal.sn | Dashboard, mes trajets, GPS temps réel |                                   
 | Passager | Créer via inscription | — | Recherche trajets, réservation, billets, suivi GPS, profil |       
-
+mots de passe communiqués sur demande
 ## Données initialisées automatiquement
 
 Au premier démarrage, le backend crée automatiquement :
