@@ -23,7 +23,7 @@ import java.util.List;
  * des gares de features/compagnie/gestion-trajets (création d'un trajet).
  * DANS LE PARCOURS : l'admin crée les gares au départ ; ensuite les compagnies les
  * choisissent pour créer leurs trajets.
- *
+ * 
  * PETIT LEXIQUE :
  * - Contrôleur : classe qui reçoit les requêtes HTTP ; le travail est fait par GareService.
  * - Endpoint : une adresse d'API, ex. « GET /api/gares ».
@@ -33,6 +33,11 @@ import java.util.List;
  * - @RequestBody + @Valid : le JSON du formulaire devient un GareDTO, et ses règles sont vérifiées (sinon 400).
  * - ResponseEntity : la réponse (code HTTP + contenu). 200 = OK, 201 = créé, 204 = fait, sans contenu.
  * - Une RuntimeException du service devient une réponse 400 avec le message (GlobalExceptionHandler).
+ * 
+ *  *- @PostMapping indique que cette fonction traite une création ;
+     - @RequestBody récupère les informations envoyées par le formulaire ;
+     - GareDTO transporte ces informations jusqu’au backend ;
+     - le contrôleur délègue le travail à GareSe
  */
 @RestController
 @RequestMapping("/api/gares")
