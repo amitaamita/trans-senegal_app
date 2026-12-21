@@ -429,3 +429,9 @@ Vérifier que le frontend tourne bien sur http://localhost:4200 (l'origine CORS 
 
 ---
 Stop-Process -Id (Get-NetTcpConnection -LocalPort 8080).OwningProcess -Force
+cd backend;  mvn spring-boot:run
+cd frontend; ng serve --host 0.0.0.0
+docker compose up --build -d
+
+test unitaire
+mvnw.cmd test

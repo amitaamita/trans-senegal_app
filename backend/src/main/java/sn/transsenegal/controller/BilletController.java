@@ -3,7 +3,8 @@ package sn.transsenegal.controller;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import sn.transsenegal.entity.Billet;
+import sn.transsenegal.entity.Utilisateur;
+import sn.transsenegal.service.AuthService;
 import sn.transsenegal.service.BilletService;
 
 import java.util.Map;
@@ -34,6 +35,7 @@ import java.util.Map;
 public class BilletController {
 
     private final BilletService billetService;
+    private final AuthService authService;
 
     /*
      * GET /api/billets/{id}
@@ -44,26 +46,17 @@ public class BilletController {
      *   (VALIDE, UTILISE, EXPIRE...), passager, trajet (ex. Dakar → Saint-Louis), compagnie,
      *   véhicule, numéro de place et montant.
      * RENVOIE : 200 + un objet JSON prêt à afficher.
-     * ERREURS : 400 « Billet non trouvé » si l'identifiant n'existe pas ; 401 sans jeton.
+     * ERREURS : 400 « Billet non trouvé » si l'identifiant n'existe pas, ou « Ce billet ne vous
+     *   appartient pas » (un passager ne voit que SES billets) ; 401 sans jeton.
      */
     @GetMapping("/{id}")
     public ResponseEntity<Map<String, Object>> afficherBillet(@PathVariable Long id) {
-        Map<String, Object> billet = billetService.afficherBillet(id);
+        Utilisateur currentUser = authService.getCurrentUser();
+        Map<String, Object> billet = billetService.afficherBillet(id, currentUser.getId());
         return ResponseEntity.ok(billet);
     }
 
-    /*
-     * GET /api/billets/qr/{qrCode}
-     * QUI L'APPELLE : aucun écran Angular actuel ne l'utilise (le contrôle passe par
-     *   POST /api/controle/scan) ; c'est une adresse de consultation simple.
-     * REÇOIT : le texte du QR code dans l'URL (ex. TRANSSENEGAL-BILLET-12-...).
-     * FAIT : cherche le billet qui porte exactement ce QR code. Ne le modifie pas.
-     * RENVOIE : 200 + le billet.
-     * ERREURS : 400 « Billet non trouvé avec ce QR code ».
-     */
-    @GetMapping("/qr/{qrCode}")
-    public ResponseEntity<Billet> getBilletByQrCode(@PathVariable String qrCode) {
-        Billet billet = billetService.getBilletByQrCode(qrCode);
-        return ResponseEntity.ok(billet);
-    }
+    // Pas de « GET /api/billets/qr/{qrCode} » : elle renvoyait le billet complet (avec le
+    // passager) à tout compte connecté. Le contrôle des billets passe par POST /api/controle/scan,
+    // limité à la compagnie de l'agent.
 }

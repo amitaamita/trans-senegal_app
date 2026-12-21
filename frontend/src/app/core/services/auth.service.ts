@@ -1,3 +1,4 @@
+import { API_URL } from '../constants/api-url';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
@@ -11,7 +12,7 @@ export interface RegisterRequest { nom: string; prenom: string; email: string; t
 export interface AuthResponse { token: string; email: string; role: string; nom: string; prenom: string; nomCompagnie?: string; id?: number; }
 export interface UserInfo { id?: number; email: string; role: string; nom: string; prenom: string; telephone?: string; nomCompagnie?: string; }
 
-const API_BASE = 'http://localhost:8080/api';
+const API_BASE = API_URL;
 
 /*
  * ===== À QUOI SERT CE FICHIER =====

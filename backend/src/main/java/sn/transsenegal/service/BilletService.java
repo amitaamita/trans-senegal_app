@@ -108,16 +108,6 @@ public class BilletService {
     }
 
     /**
-     * Retrouve un billet à partir du texte exact de son QR code.
-     * Exception : « Billet non trouvé avec ce QR code » si aucun billet ne correspond.
-     */
-    @Transactional(readOnly = true)
-    public Billet getBilletByQrCode(String qrCode) {
-        return billetRepository.findByQrCode(qrCode)
-                .orElseThrow(() -> new RuntimeException("Billet non trouvé avec ce QR code"));
-    }
-
-    /**
      * Prépare toutes les informations du billet pour l'écran du passager.
      * Reçoit : l'id du billet. Renvoie : une Map avec les infos du billet et des sous-parties
      * "reservation", "passager", "trajet", "compagnie", "vehicule", "place".
@@ -129,13 +119,17 @@ public class BilletService {
      *  5. tout regrouper dans une seule Map renvoyée à Angular.
      */
     @Transactional(readOnly = true)
-    public Map<String, Object> afficherBillet(Long billetId) {
+    public Map<String, Object> afficherBillet(Long billetId, Long passagerId) {
         // Étape 1 : billet puis réservation, sinon message « ... non trouvé(e) ... ».
         Billet billet = billetRepository.findById(billetId)
                 .orElseThrow(() -> new RuntimeException("Billet non trouvé avec l'ID: " + billetId));
 
         Reservation reservation = reservationRepository.findReservationWithDetails(billet.getReservation().getId())
                 .orElseThrow(() -> new RuntimeException("Réservation non trouvée pour le billet: " + billetId));
+        // Seul le passager propriétaire du billet peut l'afficher (avec son QR code).
+        if (!reservation.getPassager().getId().equals(passagerId)) {
+            throw new RuntimeException("Ce billet ne vous appartient pas");
+        }
 
         // Étape 2 : l'image du QR code est générée ici, au moment de l'affichage, à partir du texte stocké.
         Map<String, Object> billetData = new HashMap<>();

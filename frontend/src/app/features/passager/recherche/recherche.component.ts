@@ -1,3 +1,4 @@
+import { API_URL } from '../../../core/constants/api-url';
 import { Component, OnInit } from '@angular/core';                                                                                                                                                               import { CommonModule } from '@angular/common';                                                                                                                                                               import { ReactiveFormsModule, FormBuilder, FormGroup } from '@angular/forms';                                                                                                                                                               import { Router, ActivatedRoute } from '@angular/router';                                                                                                                                                               import { HttpClient } from '@angular/common/http';
 
 /*
@@ -13,7 +14,7 @@ import { Component, OnInit } from '@angular/core';                              
  */
 
 // Adresse de base de l'API. L'écran utilise HttpClient directement ; le jeton est ajouté par l'intercepteur.
-const API = 'http://localhost:8080/api';
+const API = API_URL;
 
 // Un composant = un morceau d'écran ; « standalone: true » : il déclare lui-même ses imports
 // (ReactiveFormsModule pour le formulaire réactif).

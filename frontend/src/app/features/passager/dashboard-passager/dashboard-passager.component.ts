@@ -1,3 +1,4 @@
+import { API_URL } from '../../../core/constants/api-url';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
@@ -16,7 +17,7 @@ import { HttpClient } from '@angular/common/http';
 
 // Adresse de base de l'API. Ici l'écran utilise HttpClient directement (sans ApiService) ;
 // le jeton est quand même ajouté automatiquement par l'intercepteur JWT.
-const API = 'http://localhost:8080/api';
+const API = API_URL;
 
 // Un composant = un morceau d'écran ; « standalone: true » : il déclare lui-même ses imports.
 @Component({

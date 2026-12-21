@@ -35,6 +35,9 @@ import java.time.LocalDateTime;
 public class TransSenegalApplication {
 
     public static void main(String[] args) {
+        // Heure du Sénégal pour toute l'application (émission des billets, départs...),
+        // quel que soit le fuseau réglé sur l'ordinateur qui fait tourner le serveur.
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Africa/Dakar"));
         SpringApplication.run(TransSenegalApplication.class, args);
     }
 

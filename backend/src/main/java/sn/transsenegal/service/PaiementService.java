@@ -56,12 +56,16 @@ public class PaiementService {
      * tout est annulé : ni transaction, ni confirmation, ni billet ne sont enregistrés.
      */
     @Transactional
-    public Map<String, Object> simulerPaiement(Long reservationId, MoyenPaiement moyen) {
+    public Map<String, Object> simulerPaiement(Long reservationId, MoyenPaiement moyen, Long passagerId) {
         // Étape 1 : findByIdForUpdate pose un « verrou » sur cette réservation en base : si deux
         // opérations arrivent en même temps (double clic sur « Payer », ou la tâche d'expiration),
         // la deuxième attend que la première soit finie. On évite ainsi de payer deux fois.
         Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
                 .orElseThrow(() -> new RuntimeException("Réservation non trouvée avec l'ID: " + reservationId));
+        // Seul le passager qui a fait la réservation peut la payer.
+        if (!reservation.getPassager().getId().equals(passagerId)) {
+            throw new RuntimeException("Cette réservation ne vous appartient pas");
+        }
 
         // Étape 2 : RG45. Réservation annulée, expirée ou déjà confirmée
         // → « Cette réservation provisoire n'est plus active ».

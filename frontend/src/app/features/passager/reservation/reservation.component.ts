@@ -1,3 +1,4 @@
+import { API_URL } from '../../../core/constants/api-url';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -20,7 +21,7 @@ import { ReservationHoldService } from '../../../core/services/reservation-hold.
  */
 
 // Adresse de base de l'API. L'écran utilise HttpClient directement ; le jeton est ajouté par l'intercepteur.
-const API = 'http://localhost:8080/api';
+const API = API_URL;
 
 // Un composant = un morceau d'écran ; « standalone: true » : il déclare lui-même ses imports.
 @Component({
@@ -207,9 +208,13 @@ const API = 'http://localhost:8080/api';
       .summary-card { position: static; }
     }
     @media (max-width: 600px) {
-      .seat-grid { grid-template-columns: repeat(5, 44px) 12px repeat(5, 44px); column-gap: 4px; row-gap: 8px; padding: 16px 2px; }
-      .seat { width: 44px; height: 56px; }
-      .seat { font-size: 0.75rem; }
+      /* Téléphone : la grille prend la largeur de l'écran (plus de largeur minimale),
+         les 10 places d'une rangée rétrécissent pour rester toutes visibles. */
+      .seat-section { padding: 16px; }
+      .seat-legend { gap: 10px 14px; margin-bottom: 16px; }
+      .bus-aisle { margin: 0 12px; }
+      .seat-grid { min-width: 0; grid-template-columns: repeat(5, minmax(0, 1fr)) 8px repeat(5, minmax(0, 1fr)); column-gap: 3px; row-gap: 6px; padding: 12px 4px; }
+      .seat { width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: 7px 7px 4px 4px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.08); font-size: 0.75rem; }
     }
   `]
 })

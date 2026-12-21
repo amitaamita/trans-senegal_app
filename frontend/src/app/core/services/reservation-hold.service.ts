@@ -1,3 +1,4 @@
+import { API_URL } from '../constants/api-url';
 import { Injectable } from '@angular/core';
 
 /*
@@ -13,7 +14,7 @@ import { Injectable } from '@angular/core';
 
 // sessionStorage = mémoire du navigateur propre à l'onglet : elle disparaît quand on ferme l'onglet
 // (contrairement au localStorage). Le numéro de réservation en attente est rangé sous cette clé.
-const API_BASE_URL = 'http://localhost:8080/api';
+const API_BASE_URL = API_URL;
 const HOLD_STORAGE_KEY = 'ts_pending_reservation_id';
 
 @Injectable({ providedIn: 'root' })

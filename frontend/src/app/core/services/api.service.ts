@@ -1,3 +1,4 @@
+import { API_URL } from '../constants/api-url';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -13,7 +14,7 @@ import { Observable } from 'rxjs';
  */
 @Injectable({ providedIn: 'root' })
 export class ApiService {
-	private readonly baseUrl = 'http://localhost:8080/api';
+	private readonly baseUrl = API_URL;
 
 	// HttpClient = l'outil d'Angular pour envoyer des requêtes HTTP. Le jeton est ajouté par l'intercepteur.
 	constructor(private http: HttpClient) {}

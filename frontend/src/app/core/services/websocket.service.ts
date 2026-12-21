@@ -1,3 +1,4 @@
+import { SERVER_URL } from '../constants/api-url';
 import { Injectable, OnDestroy } from '@angular/core';
 import { Client, Message } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
@@ -34,7 +35,7 @@ export class WebsocketService implements OnDestroy {
     if (this.client?.active) return;
     const token = localStorage.getItem('ts_token');
     this.client = new Client({
-      webSocketFactory: () => new SockJS('http://localhost:8080/ws'),
+      webSocketFactory: () => new SockJS(`${SERVER_URL}/ws`),
       connectHeaders: { Authorization: `Bearer ${token ?? ''}` },
       // onConnect : appelé quand la connexion est établie (et à chaque reconnexion).
       // On (ré)abonne alors tous les canaux demandés avant que la connexion soit prête.

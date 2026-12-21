@@ -3,7 +3,9 @@ package sn.transsenegal.controller;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import sn.transsenegal.entity.Utilisateur;
 import sn.transsenegal.enums.MoyenPaiement;
+import sn.transsenegal.service.AuthService;
 import sn.transsenegal.service.PaiementService;
 
 import java.util.Map;
@@ -35,6 +37,7 @@ import java.util.Map;
 public class PaiementController {
 
     private final PaiementService paiementService;
+    private final AuthService authService;
 
     /*
      * POST /api/paiement/simuler?reservationId=...&moyenPaiement=WAVE (ou ORANGE_MONEY)
@@ -52,13 +55,15 @@ public class PaiementController {
      *   5. génère le billet avec son QR code, et marque la place OCCUPEE.
      * RENVOIE : 200 + succes, référence de transaction, identifiant du billet, QR code.
      *   Angular utilise billetId pour ouvrir l'écran du billet.
-     * ERREURS : 400 si la réservation est introuvable, expirée, déjà payée ou si la place est déjà vendue.
+     * ERREURS : 400 si la réservation est introuvable, n'appartient pas au passager connecté,
+     *   est expirée, déjà payée, ou si la place est déjà vendue.
      */
     @PostMapping("/simuler")
     public ResponseEntity<Map<String, Object>> simulerPaiement(
             @RequestParam Long reservationId,
             @RequestParam MoyenPaiement moyenPaiement) {
-        Map<String, Object> resultat = paiementService.simulerPaiement(reservationId, moyenPaiement);
+        Utilisateur currentUser = authService.getCurrentUser();
+        Map<String, Object> resultat = paiementService.simulerPaiement(reservationId, moyenPaiement, currentUser.getId());
         return ResponseEntity.ok(resultat);
     }
 }

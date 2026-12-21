@@ -264,9 +264,13 @@ public class ReservationService {
      * pour payer), montant, trajet, gares, compagnie, véhicule, place.
      */
     @Transactional(readOnly = true)
-    public ReservationDetailDTO getReservationDetailById(Long id) {
+    public ReservationDetailDTO getReservationDetailById(Long id, Long passagerId) {
         Reservation reservation = reservationRepository.findReservationWithDetails(id)
                 .orElseThrow(() -> new RuntimeException("Réservation non trouvée avec l'ID: " + id));
+        // Seul le passager qui a fait la réservation peut en voir le détail.
+        if (!reservation.getPassager().getId().equals(passagerId)) {
+            throw new RuntimeException("Cette réservation ne vous appartient pas");
+        }
 
         ReservationDetailDTO dto = new ReservationDetailDTO();
         dto.setId(reservation.getId());

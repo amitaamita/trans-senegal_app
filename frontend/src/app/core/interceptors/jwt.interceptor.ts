@@ -1,3 +1,4 @@
+import { API_URL } from '../constants/api-url';
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
@@ -20,7 +21,7 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
   const token = localStorage.getItem('ts_token');
   // On n'ajoute le jeton que pour notre propre serveur (jamais vers un site externe, ex. les tuiles de carte).
   // req.clone : une requête Angular ne se modifie pas directement, on en fait une copie modifiée.
-  const request = token && req.url.startsWith('http://localhost:8080')
+  const request = token && req.url.startsWith(API_URL)
     ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
     : req;
   // next(request) envoie la requête. Si le serveur répond 401 (« jeton invalide ou expiré »),

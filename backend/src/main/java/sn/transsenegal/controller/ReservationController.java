@@ -2,7 +2,6 @@ package sn.transsenegal.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import sn.transsenegal.dto.ReservationDTO;
 import sn.transsenegal.dto.ReservationDetailDTO;
 import sn.transsenegal.entity.Reservation;
 import sn.transsenegal.entity.Utilisateur;
-import sn.transsenegal.repository.ReservationRepository;
 import sn.transsenegal.service.AuthService;
 import sn.transsenegal.service.ReservationService;
 import sn.transsenegal.security.JwtUtils;
@@ -55,23 +53,14 @@ import java.util.List;
 public class ReservationController {
 
     private final ReservationService reservationService;
-    private final ReservationRepository reservationRepository;
     private final AuthService authService;
     private final JwtUtils jwtUtils;
     private final UserDetailsService userDetailsService;
     private final UtilisateurRepository utilisateurRepository;
 
-    /*
-     * GET /api/reservations?size=20
-     * QUI L'APPELLE : aucun écran Angular actuel.
-     * FAIT : renvoie les premières réservations de la base (20 par défaut, réglable avec size).
-     * RENVOIE : 200 + la liste.
-     */
-    @GetMapping
-    public ResponseEntity<List<Reservation>> getAllReservations(@RequestParam(defaultValue = "20") int size) {
-        List<Reservation> reservations = reservationRepository.findAll(PageRequest.of(0, size)).getContent();
-        return ResponseEntity.ok(reservations);
-    }
+    // Pas de « GET /api/reservations » (liste de toutes les réservations) : n'importe quel
+    // compte connecté aurait pu lire les réservations et coordonnées des autres passagers.
+    // L'administrateur passe par /api/admin/reservations, le passager par /historique.
 
     /*
      * POST /api/reservations
@@ -119,11 +108,13 @@ public class ReservationController {
      * FAIT : construit un résumé (ReservationDetailDTO) : code, statut, date d'expiration
      *   (pour le compte à rebours de 10 minutes), montant, trajet, gares, compagnie, véhicule, place.
      * RENVOIE : 200 + le résumé.
-     * ERREURS : 400 « Réservation non trouvée ».
+     * ERREURS : 400 « Réservation non trouvée » ou « Cette réservation ne vous appartient pas »
+     *   (un passager ne peut lire que SES réservations).
      */
     @GetMapping("/{id}")
     public ResponseEntity<ReservationDetailDTO> getReservation(@PathVariable Long id) {
-        ReservationDetailDTO reservation = reservationService.getReservationDetailById(id);
+        Utilisateur currentUser = authService.getCurrentUser();
+        ReservationDetailDTO reservation = reservationService.getReservationDetailById(id, currentUser.getId());
         return ResponseEntity.ok(reservation);
     }
 
