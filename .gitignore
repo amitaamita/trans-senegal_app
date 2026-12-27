@@ -45,6 +45,9 @@ logs/
 # Environment
 .env
 .env.local
+
+# Fiche de révision personnelle (ne pas publier)
+docs/FICHE-SECURITE.md
 # Build
 /build/
 out/
